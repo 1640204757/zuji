@@ -141,6 +141,12 @@ npm run dev
   <tr>
     <td align="center"><img src="足迹详情页.png" width="180"/><br/>足迹详情</td>
     <td align="center"><img src="我的.png" width="180"/><br/>我的</td>
+    <td align="center"><img src="预约页面.png" width="180"/><br/>预约中心</td>
+    <td align="center"><img src="预约须知.png" width="180"/><br/>预约须知</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="预约页面的我的.png" width="180"/><br/>预约·我的</td>
+    <td align="center"><img src="预约核销.png" width="180"/><br/>核销预约</td>
     <td></td>
     <td></td>
   </tr>
