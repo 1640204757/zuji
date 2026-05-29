@@ -1,0 +1,429 @@
+<template>
+  <view class="page">
+    <view class="status-bar" :style="'height:' + statusH + 'px'"></view>
+
+    <!-- 顶部导航 -->
+    <view class="top-row">
+      <view class="back-btn" @click="goBack">
+        <text class="back-icon">‹</text>
+      </view>
+      <text class="page-title">核销预约</text>
+      <view style="width:36px"></view>
+    </view>
+
+    <!-- 顶部 Tab 栏 -->
+    <view class="tab-bar">
+      <view
+        v-for="(f, fi) in filters"
+        :key="fi"
+        class="tab-item"
+        :class="activeFilter === fi ? 'tab-item-active' : ''"
+        @click="switchFilter(fi)">
+        <text class="tab-text" :class="activeFilter === fi ? 'tab-text-active' : ''">{{ f.label }}</text>
+        <view v-if="activeFilter === fi" class="tab-underline"></view>
+      </view>
+    </view>
+
+    <!-- 主体 -->
+    <scroll-view class="scroll" scroll-y="true">
+      <!-- 加载中 -->
+      <view v-if="loading" class="loading-box">
+        <text class="loading-text">加载中...</text>
+      </view>
+
+      <!-- 状态 A：空状态 -->
+      <view v-else-if="list.length === 0" class="empty-wrap">
+        <view class="empty-card">
+          <view class="empty-icon-circle">
+            <text class="empty-icon">📅</text>
+          </view>
+          <text class="empty-title">暂无预约记录</text>
+          <text class="empty-hint">当前分类下还没有预约，点击下方按钮刷新试试</text>
+          <view class="refresh-btn" @click="loadList">
+            <text class="refresh-btn-text">刷新列表</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 状态 B：数据列表 -->
+      <view v-else>
+        <view v-for="(r, ri) in list" :key="ri" class="res-card">
+          <!-- 顶部标签 + 状态 -->
+          <view class="card-head">
+            <view class="card-tag">
+              <text class="card-tag-text">访客入校</text>
+            </view>
+            <view class="status-tag" :class="statusClass(r.status)">
+              <text class="status-tag-text">{{ r.statusLabel }}</text>
+            </view>
+          </view>
+
+          <!-- 预约人姓名 -->
+          <text class="booker-name">{{ r.bookerName }}</text>
+
+          <!-- 突出手机号 -->
+          <view class="phone-row">
+            <text class="phone-icon">📱</text>
+            <text class="phone-text">{{ r.bookerPhone }}</text>
+          </view>
+
+          <view class="card-divider"></view>
+
+          <!-- 预约时间 -->
+          <view class="info-row">
+            <text class="info-label">预约时间</text>
+            <text class="info-val">{{ r.visitDate }}（{{ r.personCount }} 人）</text>
+          </view>
+          <!-- 到访事由 / 校内联系 -->
+          <view class="info-row">
+            <text class="info-label">校内联系</text>
+            <text class="info-val">{{ r.contactName }}  {{ r.contactPhone }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">提交时间</text>
+            <text class="info-val muted">{{ r.createTime !== '' ? r.createTime.substring(0, 16) : '' }}</text>
+          </view>
+
+          <!-- 操作区 -->
+          <view class="action-row">
+            <!-- 待审批：同意按钮 -->
+            <view v-if="r.status === 0" class="action-btn approve-btn" @click="doApprove(ri)">
+              <text class="action-btn-text">同意预约</text>
+            </view>
+            <!-- 待核销：核销按钮 -->
+            <view v-else-if="r.status === 1" class="action-btn verify-btn" @click="doVerify(ri)">
+              <text class="action-btn-text">确认核销</text>
+            </view>
+            <!-- 已核销 -->
+            <view v-else-if="r.status === 2" class="done-tip">
+              <text class="done-tip-text">已核销 · {{ r.verifyTime !== '' ? r.verifyTime.substring(0,16) : '' }}</text>
+            </view>
+          </view>
+        </view>
+        <view style="height:30px"></view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type ResItem = {
+    id: number,
+    personCount: number,
+    contactName: string,
+    contactPhone: string,
+    bookerName: string,
+    bookerPhone: string,
+    visitDate: string,
+    status: number,
+    statusLabel: string,
+    verifyTime: string,
+    createTime: string
+  }
+
+  const statusH   = ref(44)
+  const loading   = ref(false)
+  const list      = ref<ResItem[]>([])
+  const activeFilter = ref(0)
+
+  type FilterItem = { label: string, status: number }
+  const filters : FilterItem[] = [
+    { label: '全部',   status: -1 },
+    { label: '待审批', status: 0 },
+    { label: '待核销', status: 1 },
+    { label: '已核销', status: 2 }
+  ]
+
+  const token = () : string => (uni.getStorageSync('token') ?? '') as string
+
+  // 401 自愈：清登录态并提示
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    const code = (res['code'] ?? 0) as number
+    if (code === 401) {
+      uni.removeStorageSync('token')
+      uni.removeStorageSync('userId')
+      uni.removeStorageSync('isAdmin')
+      uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
+      return true
+    }
+    return false
+  }
+
+  const loadList = () => {
+    loading.value = true
+    const tk = token()
+    const f  = filters[activeFilter.value]
+    let url  = BASE_URL + '/admin/reservation/list'
+    if (f.status >= 0) url += '?status=' + f.status.toString()
+    uni.request({
+      url: url,
+      method: 'GET',
+      header: { 'Authorization': 'Bearer ' + tk } as UTSJSONObject,
+      success(r) {
+        loading.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) === 200) {
+          const arr = res['data'] as UTSJSONArray
+          const result : ResItem[] = []
+          for (let i = 0; i < arr.length; i++) {
+            const b = arr[i] as UTSJSONObject
+            result.push({
+              id:           (b['id']           ?? 0)  as number,
+              personCount:  (b['personCount']  ?? 1)  as number,
+              contactName:  (b['contactName']  ?? '') as string,
+              contactPhone: (b['contactPhone'] ?? '') as string,
+              bookerName:   (b['bookerName']   ?? '') as string,
+              bookerPhone:  (b['bookerPhone']  ?? '') as string,
+              visitDate:    (b['visitDate']    ?? '') as string,
+              status:       (b['status']       ?? 0)  as number,
+              statusLabel:  (b['statusLabel']  ?? '') as string,
+              verifyTime:   (b['verifyTime']   ?? '') as string,
+              createTime:   (b['createTime']   ?? '') as string
+            } as ResItem)
+          }
+          list.value = result
+        }
+      },
+      fail() { loading.value = false }
+    })
+  }
+
+  const switchFilter = (fi : number) => {
+    activeFilter.value = fi
+    loadList()
+  }
+
+  const doAdminAction = (idx : number, action : string, newStatus : number, newLabel : string, confirmText : string, successText : string) => {
+    const item = list.value[idx]
+    uni.showModal({
+      title: action === 'approve' ? '确认同意' : '确认核销',
+      content: confirmText + item.bookerName + '，到访日期：' + item.visitDate + '？',
+      confirmText: action === 'approve' ? '同意' : '核销',
+      success(res) {
+        if (res.confirm) {
+          const tk = token()
+          uni.request({
+            url: BASE_URL + '/admin/reservation/' + item.id.toString() + '/' + action,
+            method: 'PUT',
+            header: { 'Authorization': 'Bearer ' + tk } as UTSJSONObject,
+            success(r) {
+              const resp = r.data as UTSJSONObject
+              if (handleUnauth(resp)) return
+              if ((resp['code'] as number) === 200) {
+                list.value[idx].status      = newStatus
+                list.value[idx].statusLabel = newLabel
+                uni.showToast({ title: successText, icon: 'success' })
+              } else {
+                uni.showToast({ title: (resp['message'] ?? '操作失败') as string, icon: 'none' })
+              }
+            },
+            fail() {
+              uni.showToast({ title: '网络错误', icon: 'none' })
+            }
+          })
+        }
+      }
+    })
+  }
+
+  const doApprove = (idx : number) => {
+    doAdminAction(idx, 'approve', 1, '待核销', '同意预约申请：', '已同意')
+  }
+
+  const doVerify = (idx : number) => {
+    doAdminAction(idx, 'verify', 2, '已核销', '核销预约人：', '核销成功')
+  }
+
+  const goBack = () => {
+    uni.navigateBack()
+  }
+
+  const statusClass = (status : number) : string => {
+    if (status === 0) return 'tag-review'
+    if (status === 1) return 'tag-pending'
+    if (status === 2) return 'tag-done'
+    return 'tag-cancel'
+  }
+
+  onLoad(() => {
+    const sys = uni.getSystemInfoSync()
+    statusH.value = sys.statusBarHeight ?? 44
+    loadList()
+  })
+</script>
+
+<style lang="scss" scoped>
+  $pink:       #F9A8C9;
+  $pink-light: #FFF0F5;
+  $pink-mid:   #FFD6E8;
+  $pink-dark:  #E8709A;
+  $text:       #1A1A1A;
+  $muted:      #9E9E9E;
+  $border:     #F3E4EC;
+  $bg:         #FAFAFA;
+
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: $bg;
+  }
+  .status-bar { background-color: #fff; flex-shrink: 0; }
+
+  /* 顶部导航 */
+  .top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px 8px 16px;
+    background-color: #fff;
+  }
+  .back-btn {
+    width: 36px; height: 36px; border-radius: 18px;
+    background-color: $pink-light;
+    border: 1px solid $pink-mid;
+    align-items: center; justify-content: center;
+  }
+  .back-btn:active { opacity: 0.6; }
+  .back-icon { font-size: 22px; color: $pink-dark; font-weight: 400; line-height: 22px; }
+  .page-title { font-size: 17px; font-weight: 700; color: $text; }
+
+  /* Tab 栏 */
+  .tab-bar {
+    flex-direction: row;
+    background-color: #fff;
+    padding: 4px 8px 0 8px;
+    border-bottom-width: 0.5px;
+    border-bottom-color: $border;
+  }
+  .tab-item {
+    flex: 1;
+    height: 42px;
+    align-items: center;
+    justify-content: center;
+  }
+  .tab-text { font-size: 14px; color: $muted; }
+  .tab-text-active { color: $pink-dark; font-weight: 700; }
+  .tab-underline {
+    position: absolute;
+    bottom: 0;
+    width: 26px;
+    height: 3px;
+    border-radius: 2px;
+    background-color: $pink;
+  }
+
+  .scroll { flex: 1; padding: 0 14px; }
+
+  /* 加载 */
+  .loading-box { padding: 50px 0; align-items: center; }
+  .loading-text { font-size: 13px; color: $muted; }
+
+  /* 状态 A：空状态 */
+  .empty-wrap { padding-top: 60px; align-items: center; }
+  .empty-card {
+    width: 100%;
+    background-color: #fff;
+    border-radius: 20px;
+    padding: 40px 24px;
+    align-items: center;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.05);
+  }
+  .empty-icon-circle {
+    width: 72px; height: 72px; border-radius: 36px;
+    background-color: $pink-light;
+    align-items: center; justify-content: center;
+    margin-bottom: 18px;
+  }
+  .empty-icon { font-size: 34px; }
+  .empty-title { font-size: 17px; font-weight: 700; color: $text; margin-bottom: 8px; }
+  .empty-hint { font-size: 13px; color: $muted; text-align: center; line-height: 20px; margin-bottom: 24px; }
+  .refresh-btn {
+    height: 44px; padding: 0 40px;
+    border-radius: 22px;
+    background-color: $pink;
+    align-items: center; justify-content: center;
+    box-shadow: 0 4px 14px rgba(249,168,201,0.40);
+  }
+  .refresh-btn:active { opacity: 0.72; }
+  .refresh-btn-text { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 1px; }
+
+  /* 状态 B：数据卡片 */
+  .res-card {
+    background-color: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    margin-top: 14px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.05);
+  }
+  .card-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .card-tag {
+    background-color: $pink-light;
+    border-radius: 8px;
+    padding: 4px 10px;
+  }
+  .card-tag-text { font-size: 11px; font-weight: 700; color: $pink-dark; }
+
+  .status-tag { border-radius: 99px; padding: 4px 10px; }
+  .status-tag-text { font-size: 11px; font-weight: 700; }
+  .tag-review  { background-color: #FFF7ED; }
+  .tag-review  .status-tag-text { color: #C2410C; }
+  .tag-pending { background-color: #EFF6FF; }
+  .tag-pending .status-tag-text { color: #1D4ED8; }
+  .tag-done    { background-color: #F0FDF4; }
+  .tag-done    .status-tag-text { color: #15803D; }
+  .tag-cancel  { background-color: #F5F5F5; }
+  .tag-cancel  .status-tag-text { color: #737373; }
+
+  .booker-name { font-size: 20px; font-weight: 800; color: $text; }
+
+  .phone-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .phone-icon { font-size: 15px; margin-right: 6px; }
+  .phone-text { font-size: 18px; font-weight: 700; color: $pink-dark; letter-spacing: 1px; }
+
+  .card-divider { height: 0.5px; background-color: $border; margin: 12px 0; }
+
+  .info-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 7px;
+  }
+  .info-label { font-size: 12px; color: $muted; width: 64px; flex-shrink: 0; }
+  .info-val { font-size: 13px; color: $text; flex: 1; }
+  .muted { color: $muted; }
+
+  .action-row {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .action-btn {
+    height: 42px; padding: 0 28px;
+    border-radius: 21px;
+    align-items: center; justify-content: center;
+  }
+  .approve-btn { background-color: $pink; box-shadow: 0 4px 14px rgba(249,168,201,0.40); }
+  .approve-btn:active { opacity: 0.72; }
+  .verify-btn { background-color: $pink; box-shadow: 0 4px 14px rgba(249,168,201,0.40); }
+  .verify-btn:active { opacity: 0.72; }
+  .action-btn-text { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 1px; }
+
+  .done-tip {
+    background-color: #F0FDF4;
+    border-radius: 21px;
+    height: 36px; padding: 0 16px;
+    align-items: center; justify-content: center;
+  }
+  .done-tip-text { font-size: 12px; color: #15803D; }
+</style>

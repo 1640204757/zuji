@@ -1,0 +1,543 @@
+<template>
+  <view class="page">
+
+    <!-- 导航栏：inline style 强制 row 布局 -->
+    <view
+      style="flex-direction: row; align-items: flex-end; background-color: rgba(255,248,245,0.92); backdrop-filter: blur(20px); border-bottom-width: 0.5px; border-bottom-color: rgba(0,0,0,0.05); flex-shrink: 0; z-index: 10;"
+      :style="'height: ' + navBarH + 'px; padding-top: ' + statusBarH + 'px;'">
+      <view style="width: 44px; height: 44px; align-items: center; justify-content: center; flex-shrink: 0;" @click="goBack">
+        <text style="font-size: 26px; color: #1C2A3A; font-weight: 300;">‹</text>
+      </view>
+      <view style="flex: 1; height: 44px; align-items: center; justify-content: center;">
+        <text style="font-size: 17px; font-weight: 700; color: #1A202C;">足迹详情</text>
+      </view>
+      <view style="width: 44px;"></view>
+    </view>
+
+    <!-- 主滚动区 -->
+    <scroll-view class="scroll" scroll-y="true">
+
+      <!-- 顶部封面图（正常清晰显示，3:4比例） -->
+      <image
+        class="hero-img"
+        :style="'height: ' + coverH + 'px;'"
+        :src="detail.coverImage !== '' ? detail.coverImage : '/static/logo.png'"
+        mode="aspectFill"
+        @error="detail.coverImage = '/static/logo.png'" />
+
+      <!-- 内容卡片（玻璃质感，向上叠 28px） -->
+      <view class="main-card">
+
+        <!-- 用户行 -->
+        <view style="flex-direction: row; align-items: center; margin-bottom: 12px;">
+          <image
+            style="width: 44px; height: 44px; border-radius: 22px; margin-right: 10px; flex-shrink: 0;"
+            :src="(detail.userAvatar ?? '') !== '' ? detail.userAvatar : '/static/logo.png'"
+            mode="aspectFill" />
+          <view style="flex: 1; flex-direction: column;">
+            <view><text style="font-size: 16px; font-weight: 700; color: #1C2A3A;">{{ detail.userNickname }}</text></view>
+            <view style="margin-top: 2px;"><text style="font-size: 12px; color: #9BAABB;">{{ formatTime(detail.createTime) }}</text></view>
+          </view>
+        </view>
+
+        <!-- 类型标签 -->
+        <view v-if="detail.type !== '' || (detail.locationName ?? '') !== ''" style="flex-direction: row; margin-bottom: 14px;">
+          <view class="tag-pill">
+            <text class="tag-pill-text">🏷 {{ typeLabel(detail.type) }}{{ shortLoc(detail.locationName) }}</text>
+          </view>
+        </view>
+
+        <!-- 分割线 -->
+        <view style="height: 0.5px; background-color: rgba(0,0,0,0.06); margin-bottom: 14px;"></view>
+
+        <!-- 标题 -->
+        <view style="margin-bottom: 10px;">
+          <text class="post-title">{{ detail.title }}</text>
+        </view>
+
+        <!-- 正文 -->
+        <view v-if="(detail.content ?? '') !== ''" style="margin-bottom: 16px;">
+          <text class="post-body">{{ detail.content }}</text>
+        </view>
+
+        <!-- 地点 -->
+        <view v-if="(detail.locationName ?? '') !== ''" style="flex-direction: row; align-items: center; margin-bottom: 14px;">
+          <text style="font-size: 16px; margin-right: 5px; flex-shrink: 0;">📍</text>
+          <text style="font-size: 13px; color: #718096;">{{ detail.locationName }}</text>
+        </view>
+
+        <!-- 数据行 -->
+        <view class="stats-row">
+          <text class="stat-item">👁 {{ detail.viewCount ?? 0 }}</text>
+
+          <!-- 点赞按钮 -->
+          <view class="like-btn" @click="toggleLike">
+            <text class="like-heart" :style="detail.liked ? 'color:#FF4D6D;' : 'color:#B8C4D0;'">
+              {{ detail.liked ? '❤' : '🤍' }}
+            </text>
+            <text class="like-count" :style="detail.liked ? 'color:#FF4D6D;' : 'color:#8A9BB0;'">
+              {{ detail.likeCount ?? 0 }}
+            </text>
+          </view>
+
+          <!-- 收藏按钮 -->
+          <view class="like-btn" @click="toggleFavorite">
+            <text class="like-heart" :style="detail.favorited ? 'color:#F6AD55;' : 'color:#B8C4D0;'">
+              {{ detail.favorited ? '⭐' : '☆' }}
+            </text>
+            <text class="like-count" :style="detail.favorited ? 'color:#F6AD55;' : 'color:#8A9BB0;'">
+              {{ detail.favoriteCount ?? 0 }}
+            </text>
+          </view>
+
+          <text class="stat-item">💬 {{ detail.commentCount ?? 0 }}</text>
+        </view>
+      </view>
+
+      <!-- 评论卡片（玻璃质感） -->
+      <view class="comment-card">
+
+        <view style="margin-bottom: 14px;">
+          <text style="font-size: 16px; font-weight: 700; color: #1A202C;">评论{{ comments.length > 0 ? ' (' + comments.length + ')' : '' }}</text>
+        </view>
+
+        <view v-if="commentsLoading" style="padding: 28px 0; align-items: center;">
+          <text style="font-size: 13px; color: #A0AEC0;">加载评论中...</text>
+        </view>
+
+        <view v-else-if="comments.length === 0" style="padding: 32px 0; align-items: center;">
+          <view style="margin-bottom: 8px;"><text style="font-size: 32px;">💬</text></view>
+          <view><text style="font-size: 13px; color: #B8C4CF;">还没有评论，快来抢沙发~</text></view>
+        </view>
+
+        <view
+          v-for="(c, i) in comments"
+          :key="i"
+          style="flex-direction: row; padding: 12px 0; border-top-width: 1px; border-top-color: rgba(0,0,0,0.05);">
+          <image
+            style="width: 34px; height: 34px; border-radius: 17px; margin-right: 10px; flex-shrink: 0;"
+            :src="(c.avatar ?? '') !== '' ? c.avatar : '/static/logo.png'"
+            mode="aspectFill" />
+          <view style="flex: 1; flex-direction: column;">
+            <view style="flex-direction: row; align-items: center; justify-content: space-between;">
+              <view><text style="font-size: 13px; font-weight: 600; color: #2D3748;">{{ c.nickname }}</text></view>
+              <view><text style="font-size: 11px; color: #B8C4CF;">{{ formatTime(c.createTime) }}</text></view>
+            </view>
+            <view style="margin-top: 4px;">
+              <text style="font-size: 14px; color: #4A5568; line-height: 20px;">{{ c.content }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view style="height: 8px;"></view>
+      </view>
+
+      <view style="height: 20px;"></view>
+    </scroll-view>
+
+    <!-- 底部输入栏（inline style 强制 row，玻璃质感） -->
+    <view
+      style="flex-direction: row; align-items: center; background-color: rgba(255,248,245,0.95); backdrop-filter: blur(20px); border-top-width: 0.5px; border-top-color: rgba(0,0,0,0.06); padding: 10px 14px; flex-shrink: 0;"
+      :style="'padding-bottom: ' + (safeAreaBottom > 0 ? safeAreaBottom + 4 : 10) + 'px;'">
+
+      <!-- 输入框 -->
+      <view style="flex: 1; flex-direction: row; align-items: center; height: 42px; border-width: 1px; border-color: #D0D8E0; border-radius: 21px; overflow: hidden; background-color: rgba(255,255,255,0.75);">
+        <input
+          style="flex: 1; height: 42px; padding: 0 15px; font-size: 14px; color: #1A202C; background-color: transparent;"
+          v-model="inputText"
+          placeholder="写下你的评论..."
+          placeholder-style="color:#B8C4D0;font-size:14px;"
+          maxlength="200"
+          confirm-type="send"
+          @confirm="sendComment" />
+      </view>
+
+      <!-- 发送按钮 -->
+      <view
+        style="flex-shrink: 0; width: 66px; height: 38px; margin-left: 10px; border-radius: 19px; align-items: center; justify-content: center;"
+        :style="inputText.trim() !== '' ? 'background-color:#4A90E2;' : 'background-color:rgba(50,50,70,0.14);'"
+        @click="sendComment">
+        <text
+          style="font-size: 15px; font-weight: 700;"
+          :style="inputText.trim() !== '' ? 'color:#FFFFFF;' : 'color:#6A7888;'">发送</text>
+      </view>
+
+    </view>
+
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type Detail = {
+    id: number, title: string, content: string, type: string,
+    score: number, coverImage: string, locationName: string,
+    city: string, likeCount: number, favoriteCount: number,
+    commentCount: number, viewCount: number, createTime: string,
+    userNickname: string, userAvatar: string,
+    liked: boolean,       // 当前用户是否已点赞
+    favorited: boolean    // 当前用户是否已收藏
+  }
+  type CommentItem = {
+    id: number, content: string, createTime: string,
+    userId: number, nickname: string, avatar: string
+  }
+
+  const defaultDetail : Detail = {
+    id: 0, title: '', content: '', type: 'OTHER',
+    score: 5, coverImage: '', locationName: '',
+    city: '', likeCount: 0, favoriteCount: 0,
+    commentCount: 0, viewCount: 0, createTime: '',
+    userNickname: '', userAvatar: '', liked: false, favorited: false
+  }
+
+  const detail          = ref<Detail>(defaultDetail)
+  const comments        = ref<CommentItem[]>([])
+  const commentsLoading = ref(true)
+  const inputText       = ref('')
+  const sending         = ref(false)
+  const liking          = ref(false)   // 防止连续快速点击
+  const favoriting      = ref(false)   // 防止连续快速收藏
+
+  const statusBarH     = ref(44)
+  const navBarH        = ref(88)
+  const coverH         = ref(280)
+  const safeAreaBottom = ref(0)
+
+  const token      = () : string => uni.getStorageSync('token') as string
+  const authHeader = () : UTSJSONObject => ({ 'Authorization': 'Bearer ' + token() } as UTSJSONObject)
+
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    if ((res['code'] as number) === 401) {
+      uni.removeStorageSync('token')
+      uni.reLaunch({ url: '/pages/login/login' })
+      return true
+    }
+    return false
+  }
+
+  const goBack = () => { uni.navigateBack() }
+
+  const typeLabel = (t : string) : string => {
+    if (t === 'SCENIC')   return '景点'
+    if (t === 'FOOD')     return '美食'
+    if (t === 'HOTEL')    return '住宿'
+    if (t === 'ACTIVITY') return '活动'
+    return '其他'
+  }
+
+  const shortLoc = (loc : string) : string => {
+    if ((loc ?? '') === '') return ''
+    return ' · ' + loc
+  }
+
+  const formatTime = (s : string) : string => {
+    if ((s ?? '') === '') return ''
+    return s.replace('T', ' ').substring(0, 16)
+  }
+
+  const loadDetail = (id : number) => {
+    uni.request({
+      url: BASE_URL + '/checkin/' + id,
+      method: 'GET',
+      header: authHeader(),
+      success(r) {
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) !== 200) return
+        const d = res['data'] as UTSJSONObject
+        const u = (d['user'] ?? null) as UTSJSONObject | null
+        detail.value = {
+          id: (d['id'] ?? 0) as number,
+          title: (d['title'] ?? '') as string,
+          content: (d['content'] ?? '') as string,
+          type: (d['type'] ?? 'OTHER') as string,
+          score: (d['score'] ?? 5) as number,
+          coverImage: (d['coverImage'] ?? '') as string,
+          locationName: (d['locationName'] ?? '') as string,
+          city: (d['city'] ?? '') as string,
+          likeCount: (d['likeCount'] ?? 0) as number,
+          favoriteCount: (d['favoriteCount'] ?? 0) as number,
+          commentCount: (d['commentCount'] ?? 0) as number,
+          viewCount: (d['viewCount'] ?? 0) as number,
+          createTime: (d['createTime'] ?? '') as string,
+          userNickname: u != null ? (u['nickname'] ?? '用户') as string : '用户',
+          userAvatar:   u != null ? (u['avatar']   ?? '') as string : '',
+          liked:     (d['liked']     ?? false) as boolean,
+          favorited: (d['favorited'] ?? false) as boolean
+        } as Detail
+      }
+    })
+  }
+
+  const loadComments = (id : number) => {
+    commentsLoading.value = true
+    uni.request({
+      url: BASE_URL + '/comment/list?checkinId=' + id,
+      method: 'GET',
+      header: authHeader(),
+      success(r) {
+        commentsLoading.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) !== 200) return
+        const list = res['data'] as UTSJSONArray
+        const arr : CommentItem[] = []
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i] as UTSJSONObject
+          arr.push({
+            id: (c['id'] ?? 0) as number,
+            content: (c['content'] ?? '') as string,
+            createTime: (c['createTime'] ?? '') as string,
+            userId: (c['userId'] ?? 0) as number,
+            nickname: (c['nickname'] ?? '用户') as string,
+            avatar: (c['avatar'] ?? '') as string
+          } as CommentItem)
+        }
+        comments.value = arr
+      },
+      fail() { commentsLoading.value = false }
+    })
+  }
+
+  const toggleLike = () => {
+    if (liking.value || detail.value.id === 0) return
+    liking.value = true
+
+    // 乐观更新：先改本地状态，让用户立刻看到反馈
+    const wasLiked = detail.value.liked
+    detail.value.liked    = !wasLiked
+    detail.value.likeCount = wasLiked
+      ? Math.max(0, detail.value.likeCount - 1)
+      : detail.value.likeCount + 1
+
+    uni.request({
+      url: BASE_URL + '/like/toggle?checkinId=' + detail.value.id,
+      method: 'POST',
+      header: authHeader(),
+      success(r) {
+        liking.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) !== 200) {
+          // 请求失败 → 回滚本地状态
+          detail.value.liked    = wasLiked
+          detail.value.likeCount = wasLiked
+            ? detail.value.likeCount + 1
+            : Math.max(0, detail.value.likeCount - 1)
+          uni.showToast({ title: '操作失败', icon: 'none' })
+        }
+        // 成功：以服务端返回的 liked 状态为准（data = true/false）
+        const serverLiked = (res['data'] ?? !wasLiked) as boolean
+        detail.value.liked = serverLiked
+      },
+      fail() {
+        liking.value = false
+        // 网络失败 → 回滚
+        detail.value.liked    = wasLiked
+        detail.value.likeCount = wasLiked
+          ? detail.value.likeCount + 1
+          : Math.max(0, detail.value.likeCount - 1)
+        uni.showToast({ title: '网络错误', icon: 'none' })
+      }
+    })
+  }
+
+  const toggleFavorite = () => {
+    if (favoriting.value || detail.value.id === 0) return
+    favoriting.value = true
+
+    const wasFav = detail.value.favorited
+    detail.value.favorited    = !wasFav
+    detail.value.favoriteCount = wasFav
+      ? Math.max(0, detail.value.favoriteCount - 1)
+      : detail.value.favoriteCount + 1
+
+    uni.request({
+      url: BASE_URL + '/favorite/toggle?checkinId=' + detail.value.id,
+      method: 'POST',
+      header: authHeader(),
+      success(r) {
+        favoriting.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) !== 200) {
+          detail.value.favorited    = wasFav
+          detail.value.favoriteCount = wasFav
+            ? detail.value.favoriteCount + 1
+            : Math.max(0, detail.value.favoriteCount - 1)
+          uni.showToast({ title: '操作失败', icon: 'none' })
+        } else {
+          const serverFav = (res['data'] ?? !wasFav) as boolean
+          detail.value.favorited = serverFav
+          uni.showToast({
+            title: serverFav ? '已收藏' : '已取消收藏',
+            icon: serverFav ? 'success' : 'none'
+          })
+        }
+      },
+      fail() {
+        favoriting.value = false
+        detail.value.favorited    = wasFav
+        detail.value.favoriteCount = wasFav
+          ? detail.value.favoriteCount + 1
+          : Math.max(0, detail.value.favoriteCount - 1)
+        uni.showToast({ title: '网络错误', icon: 'none' })
+      }
+    })
+  }
+
+  const sendComment = () => {
+    const txt = inputText.value.trim()
+    if (txt === '' || sending.value) return
+    sending.value = true
+    uni.request({
+      url: BASE_URL + '/comment/publish',
+      method: 'POST',
+      header: { ...authHeader(), 'Content-Type': 'application/json' } as UTSJSONObject,
+      data: { checkinId: detail.value.id, content: txt } as UTSJSONObject,
+      success(r) {
+        sending.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) !== 200) {
+          uni.showToast({ title: '发送失败', icon: 'none' })
+          return
+        }
+        inputText.value = ''
+        detail.value.commentCount = detail.value.commentCount + 1
+        const cached       = uni.getStorageSync('nickname') as string
+        const cachedAvatar = uni.getStorageSync('avatar') as string
+        comments.value.push({
+          id: 0, content: txt,
+          createTime: new Date().toISOString(),
+          userId: 0,
+          nickname: cached !== '' ? cached : '我',
+          avatar: cachedAvatar
+        } as CommentItem)
+        uni.showToast({ title: '评论成功', icon: 'success' })
+      },
+      fail() {
+        sending.value = false
+        uni.showToast({ title: '网络错误', icon: 'none' })
+      }
+    })
+  }
+
+  onLoad((options) => {
+    const sys = uni.getSystemInfoSync()
+    statusBarH.value     = sys.statusBarHeight ?? 44
+    navBarH.value        = statusBarH.value + 44
+    coverH.value         = Math.round(sys.windowWidth * 3 / 4)
+    safeAreaBottom.value = (sys.safeAreaInsets != null ? (sys.safeAreaInsets!['bottom'] ?? 0) as number : 0)
+
+    const id = parseInt((options['id'] ?? '0') as string)
+    if (id <= 0) {
+      uni.showToast({ title: '参数错误', icon: 'none' })
+      return
+    }
+    loadDetail(id)
+    loadComments(id)
+  })
+</script>
+
+<style lang="scss" scoped>
+  /* 页面背景：温暖的樱花粉 */
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #F5ECE8;
+  }
+
+  /* 滚动区透明，让页面背景色透出 */
+  .scroll {
+    flex: 1;
+    background-color: transparent;
+  }
+
+  /* 顶部封面图 */
+  .hero-img {
+    width: 100%;
+    display: block;
+  }
+
+  /* 内容卡片：玻璃质感 */
+  .main-card {
+    background-color: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(20px);
+    margin: -28px 12px 0 12px;
+    border-radius: 22px;
+    padding: 18px 16px 16px 16px;
+    box-shadow: 0 8px 28px rgba(180, 140, 130, 0.14);
+  }
+
+  /* 评论卡片：玻璃质感 */
+  .comment-card {
+    background-color: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(20px);
+    margin: 12px 12px 0 12px;
+    border-radius: 22px;
+    padding: 18px 16px 6px 16px;
+    box-shadow: 0 4px 18px rgba(180, 140, 130, 0.10);
+  }
+
+  /* 标签胶囊 */
+  .tag-pill {
+    background-color: rgba(230, 225, 220, 0.9);
+    border-radius: 20px;
+    padding: 5px 12px;
+  }
+  .tag-pill-text {
+    font-size: 12px;
+    color: #3D4A5C;
+    font-weight: 500;
+  }
+
+  /* 标题 */
+  .post-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #1A202C;
+    line-height: 32px;
+  }
+
+  /* 正文 */
+  .post-body {
+    font-size: 15px;
+    color: #4A5568;
+    line-height: 26px;
+  }
+
+  /* 数据行 */
+  .stats-row {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 12px;
+    border-top-width: 1px;
+    border-top-color: rgba(0, 0, 0, 0.06);
+  }
+  .stat-item {
+    font-size: 13px;
+    color: #8A9BB0;
+    margin-right: 20px;
+  }
+
+  /* 点赞按钮 */
+  .like-btn {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 20px;
+    padding: 4px 10px 4px 6px;
+    border-radius: 20px;
+    background-color: rgba(255, 77, 109, 0.06);
+  }
+  .like-heart {
+    font-size: 18px;
+    margin-right: 4px;
+  }
+  .like-count {
+    font-size: 13px;
+    font-weight: 600;
+  }
+</style>

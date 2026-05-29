@@ -1,0 +1,1061 @@
+<template>
+  <view class="page">
+    <view class="status-bar" :style="'height:' + statusH + 'px'"></view>
+
+    <!-- ══ Tab 0：预约表单 ══ -->
+    <scroll-view v-if="activeTab === 0" class="scroll" scroll-y="true">
+
+      <!-- 顶部标题 + 插画 -->
+      <view class="top-row">
+        <!-- 返回按钮 -->
+        <view class="back-btn" @click="goBack">
+          <text class="back-icon">‹</text>
+        </view>
+        <view class="title-block">
+          <text class="page-title">预约中心</text>
+          <view class="title-underline"></view>
+          <text class="page-sub">随时开启你的足迹之旅</text>
+        </view>
+        <view class="top-illus-wrap">
+          <image class="top-illus" src="/static/banner.jpg" mode="aspectFill" />
+          <view class="illus-round-mask"></view>
+        </view>
+      </view>
+
+      <!-- 日历卡片 -->
+      <view class="card cal-card">
+        <view class="cal-header">
+          <view class="cal-nav" @click="prevMonth"><text class="cal-nav-text">‹</text></view>
+          <text class="cal-month-text">{{ monthLabel }}</text>
+          <view class="cal-nav" @click="nextMonth"><text class="cal-nav-text">›</text></view>
+          <text class="cal-heart">♡</text>
+        </view>
+        <!-- 星期行 -->
+        <view class="cal-week-row">
+          <text class="cal-wd" v-for="(w, wi) in weekDays" :key="wi">{{ w }}</text>
+        </view>
+        <!-- 日期格 -->
+        <view class="cal-grid">
+          <view
+            v-for="(d, di) in calDays"
+            :key="di"
+            class="cal-cell"
+            @click="onDayClick(d)">
+            <view v-if="d > 0"
+                  class="cal-day-inner"
+                  :class="d === selectedDay ? 'cal-day-selected' : (d === todayDay && isCurrentMonth ? 'cal-day-today' : '')">
+              <text class="cal-day-num"
+                    :class="d === selectedDay ? 'cal-day-num-sel' : ''">{{ d }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 表单 -->
+      <view class="card form-card">
+        <!-- 预约人数 -->
+        <view class="form-row">
+          <text class="form-label">人数</text>
+          <view class="stepper">
+            <view class="stepper-btn" @click="decreaseCount">
+              <text class="stepper-btn-text">−</text>
+            </view>
+            <text class="stepper-num">{{ formCount }}</text>
+            <view class="stepper-btn" @click="increaseCount">
+              <text class="stepper-btn-text">+</text>
+            </view>
+          </view>
+        </view>
+        <view class="form-divider"></view>
+        <!-- 校内人员姓名 -->
+        <view class="form-row">
+          <text class="form-label">姓名</text>
+          <input class="form-input" v-model="formName"
+                 placeholder="校内人员姓名"
+                 placeholder-style="color:#C8C8C8;" />
+        </view>
+        <view class="form-divider"></view>
+        <!-- 联系电话 -->
+        <view class="form-row">
+          <text class="form-label">电话</text>
+          <input class="form-input" v-model="formPhone"
+                 placeholder="请输入联系电话"
+                 placeholder-style="color:#C8C8C8;"
+                 type="number" />
+        </view>
+        <view class="form-divider"></view>
+        <!-- 预约人姓名 -->
+        <view class="form-row">
+          <text class="form-label">预约人</text>
+          <input class="form-input" v-model="formBookerName"
+                 placeholder="预约人姓名"
+                 placeholder-style="color:#C8C8C8;" />
+        </view>
+        <view class="form-divider"></view>
+        <!-- 预约人电话 -->
+        <view class="form-row">
+          <text class="form-label">预约电话</text>
+          <input class="form-input" v-model="formBookerPhone"
+                 placeholder="预约人联系电话"
+                 placeholder-style="color:#C8C8C8;"
+                 type="number" />
+        </view>
+      </view>
+
+      <!-- 提交按钮 -->
+      <view class="submit-btn" @click="doSubmit">
+        <text class="submit-text">立即预约 ✦</text>
+      </view>
+
+      <view class="scroll-spacer"></view>
+    </scroll-view>
+
+    <!-- ══ Tab 1：预约须知 ══ -->
+    <scroll-view v-if="activeTab === 1" class="scroll" scroll-y="true">
+      <view class="notice-wrap">
+        <text class="notice-title">预约须知</text>
+        <view class="notice-card" v-for="(n, ni) in notices" :key="ni">
+          <view class="notice-num-wrap">
+            <text class="notice-num">{{ ni + 1 }}</text>
+          </view>
+          <view class="notice-body">
+            <text class="notice-head">{{ n.title }}</text>
+            <text class="notice-desc">{{ n.desc }}</text>
+          </view>
+        </view>
+      </view>
+      <view class="scroll-spacer"></view>
+    </scroll-view>
+
+    <!-- ══ Tab 2：我的 ══ -->
+    <scroll-view v-if="activeTab === 2" class="scroll" scroll-y="true">
+
+      <!-- 顶部用户卡片 -->
+      <view class="my-header">
+        <view class="my-header-bg"></view>
+        <!-- 已登录 -->
+        <view v-if="isLogin" class="my-user-card">
+          <view class="my-avatar-wrap">
+            <image v-if="userAvatar !== ''" class="my-avatar" :src="userAvatar" mode="aspectFill" />
+            <view v-else class="my-avatar-default">
+              <text class="my-avatar-icon">👤</text>
+            </view>
+          </view>
+          <text class="my-nickname">{{ userNickname !== '' ? userNickname : '足迹用户' }}</text>
+          <!-- 已绑定手机号：显示号码 -->
+          <text v-if="userPhone !== ''" class="my-phone">📱 {{ userPhone }}</text>
+          <!-- 未绑定：微信授权按钮 -->
+          <button
+            v-else
+            class="my-phone-btn"
+            open-type="getPhoneNumber"
+            @getphonenumber="onGetPhone">
+            <text class="my-phone-btn-text">📱 授权手机号</text>
+          </button>
+          <view class="my-edit-btn" @click="goEditProfile">
+            <text class="my-edit-text">编辑资料</text>
+          </view>
+        </view>
+        <!-- 未登录 -->
+        <view v-else class="my-user-card">
+          <view class="my-avatar-wrap">
+            <view class="my-avatar-default">
+              <text class="my-avatar-icon">👤</text>
+            </view>
+          </view>
+          <text class="my-nickname-muted">登录后查看我的信息</text>
+          <view class="my-login-btn" @click="doWxLogin">
+            <text class="my-login-text">微信一键登录</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 管理员：核销预约入口（仅管理员可见） -->
+      <view v-if="isLogin && isAdmin" class="my-section">
+        <view class="admin-entry-card" @click="goVerify">
+          <view class="admin-entry-icon-wrap">
+            <text class="admin-entry-icon">✅</text>
+          </view>
+          <view class="admin-entry-info">
+            <text class="admin-entry-title">核销预约</text>
+            <text class="admin-entry-desc">查看并核销校外人员入校预约</text>
+          </view>
+          <text class="admin-entry-arrow">›</text>
+        </view>
+      </view>
+
+      <!-- 我的预约 -->
+      <view class="my-section">
+        <text class="my-section-title">我的预约</text>
+        <view v-if="bookingsLoading" class="empty-book">
+          <text class="empty-text">加载中...</text>
+        </view>
+        <view v-else-if="myBookings.length === 0" class="empty-book">
+          <text class="empty-emoji">📋</text>
+          <text class="empty-text">{{ isLogin ? '暂无预约记录' : '登录后查看预约记录' }}</text>
+        </view>
+        <view v-for="(b, bi) in myBookings" :key="bi" class="book-card">
+          <view class="book-left">
+            <text class="book-date">{{ b.visitDate }}</text>
+            <text class="book-time">{{ b.personCount }} 人 · {{ b.bookerName }}</text>
+          </view>
+          <view class="book-right">
+            <text class="book-name">{{ b.contactName }}</text>
+            <view class="book-status-tag" :class="b.status === 0 ? 'book-tag-review' : (b.status === 2 ? 'book-tag-done' : (b.status === 3 ? 'book-tag-cancel' : ''))">
+              <text class="book-status-text">{{ b.statusLabel }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 联系客服 -->
+      <view class="my-section">
+        <text class="my-section-title">联系我们</text>
+        <view class="service-card">
+          <view class="service-icon-wrap">
+            <text class="service-icon-text">📞</text>
+          </view>
+          <view class="service-info">
+            <text class="service-label">客服电话</text>
+            <text class="service-phone">400-888-9999</text>
+          </view>
+          <text class="service-arrow">›</text>
+        </view>
+      </view>
+
+      <view class="scroll-spacer"></view>
+    </scroll-view>
+
+    <!-- ══ 底部 Tab Bar ══ -->
+    <view class="tab-bar">
+      <view class="tab-item" @click="activeTab = 0">
+        <text class="tab-icon">📅</text>
+        <text class="tab-label" :class="activeTab === 0 ? 'tab-label-active' : ''">预约</text>
+        <view v-if="activeTab === 0" class="tab-active-line"></view>
+      </view>
+      <view class="tab-item" @click="activeTab = 1">
+        <text class="tab-icon">📋</text>
+        <text class="tab-label" :class="activeTab === 1 ? 'tab-label-active' : ''">预约须知</text>
+        <view v-if="activeTab === 1" class="tab-active-line"></view>
+      </view>
+      <view class="tab-item" @click="activeTab = 2">
+        <text class="tab-icon">👤</text>
+        <text class="tab-label" :class="activeTab === 2 ? 'tab-label-active' : ''">我的</text>
+        <view v-if="activeTab === 2" class="tab-active-line"></view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type BookItem = {
+    id: number,
+    personCount: number,
+    contactName: string,
+    bookerName: string,
+    visitDate: string,
+    status: number,
+    statusLabel: string,
+    createTime: string
+  }
+  type NoticeItem = { title: string, desc: string }
+
+  const token = () : string => (uni.getStorageSync('token') ?? '') as string
+
+  // 401 自愈：token 失效（真过期/被改）时清缓存并回登录页，避免一直报错
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    if ((res['code'] as number) === 401) {
+      uni.removeStorageSync('token')
+      uni.removeStorageSync('userId')
+      uni.removeStorageSync('nickname')
+      uni.removeStorageSync('avatar')
+      uni.removeStorageSync('isAdmin')
+      uni.removeStorageSync('phone')
+      isLogin.value = false
+      isAdmin.value = false
+      uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
+      return true
+    }
+    return false
+  }
+
+  const statusH   = ref(44)
+  const activeTab = ref(0)
+
+  // ── 用户信息（Tab 2 "我的" 用） ──────────────────────────
+  const isLogin      = ref(false)
+  const isAdmin      = ref(false)
+  const userNickname = ref('')
+  const userAvatar   = ref('')
+  const userPhone    = ref('')
+
+  const refreshUser = () => {
+    const tk = (uni.getStorageSync('token') ?? '') as string
+    isLogin.value      = tk !== ''
+    userNickname.value = (uni.getStorageSync('nickname') ?? '') as string
+    userAvatar.value   = (uni.getStorageSync('avatar')   ?? '') as string
+    isAdmin.value      = (uni.getStorageSync('isAdmin')  ?? 0)  as number === 1
+    userPhone.value    = (uni.getStorageSync('phone')    ?? '') as string
+  }
+
+  // 主动向服务器拉取最新用户信息（含最新角色 isAdmin）
+  // 解决：后台刚把用户设为管理员，小程序无需重新登录即可显示入口
+  const fetchUserInfo = () => {
+    const tk = (uni.getStorageSync('token') ?? '') as string
+    if (tk === '') return
+    uni.request({
+      url: BASE_URL + '/user/info',
+      method: 'GET',
+      header: { 'Authorization': 'Bearer ' + tk } as UTSJSONObject,
+      success(r) {
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) === 200) {
+          const u = res['data'] as UTSJSONObject
+          // 同步到本地缓存
+          uni.setStorageSync('nickname', (u['nickname'] ?? '') as string)
+          uni.setStorageSync('avatar',   (u['avatar']   ?? '') as string)
+          uni.setStorageSync('isAdmin',  (u['isAdmin']  ?? 0)  as number)
+          uni.setStorageSync('phone',    (u['phone']    ?? '') as string)
+          // 同步到界面
+          userNickname.value = (u['nickname'] ?? '') as string
+          userAvatar.value   = (u['avatar']   ?? '') as string
+          isAdmin.value      = (u['isAdmin']  ?? 0)  as number === 1
+          userPhone.value    = (u['phone']    ?? '') as string
+        }
+      }
+    })
+  }
+
+  // 微信授权获取手机号回调
+  const onGetPhone = (e : UniEvent) => {
+    const detail = e.detail as UTSJSONObject
+    const code   = (detail['code'] ?? '') as string
+    if (code === '') {
+      uni.showToast({ title: '未获取到手机号授权', icon: 'none' })
+      return
+    }
+    const tk = token()
+    if (tk === '') {
+      uni.showToast({ title: '请先登录', icon: 'none' })
+      return
+    }
+    uni.showLoading({ title: '绑定中...' })
+    uni.request({
+      url: BASE_URL + '/user/bind-wx-phone',
+      method: 'POST',
+      header: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' } as UTSJSONObject,
+      data: { code: code } as UTSJSONObject,
+      success(r) {
+        uni.hideLoading()
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) === 200) {
+          const phone = (res['data'] ?? '') as string
+          uni.setStorageSync('phone', phone)
+          userPhone.value = phone
+          uni.showToast({ title: '手机号绑定成功', icon: 'success' })
+        } else {
+          uni.showToast({ title: (res['message'] ?? '绑定失败') as string, icon: 'none' })
+        }
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '网络错误', icon: 'none' })
+      }
+    })
+  }
+
+  const goVerify = () => {
+    uni.navigateTo({ url: '/pages/reserve-admin/reserve-admin' })
+  }
+
+  const goEditProfile = () => {
+    uni.navigateTo({ url: '/pages/profile-edit/profile-edit' })
+  }
+
+  const doWxLogin = () => {
+    uni.showLoading({ title: '登录中...' })
+    uni.login({
+      provider: 'weixin',
+      success(res) {
+        uni.request({
+          url: BASE_URL + '/auth/wx-login',
+          method: 'POST',
+          data: { code: res.code },
+          header: { 'Content-Type': 'application/json' } as UTSJSONObject,
+          success(r) {
+            const resp = r.data as UTSJSONObject
+            const code = (resp['code'] as number)
+            if (code === 200 || code === 0) {
+              const data = resp['data'] as UTSJSONObject
+              const tk   = data['token'] as string
+              uni.setStorageSync('token', tk)
+              uni.request({
+                url: BASE_URL + '/user/info',
+                method: 'GET',
+                header: { 'Authorization': 'Bearer ' + tk } as UTSJSONObject,
+                success(r2) {
+                  uni.hideLoading()
+                  const res2 = r2.data as UTSJSONObject
+                  if ((res2['code'] as number) === 200) {
+                    const u = res2['data'] as UTSJSONObject
+                    uni.setStorageSync('userId',   (u['id']        ?? 0)  as number)
+                    uni.setStorageSync('nickname', (u['nickname'] ?? '') as string)
+                    uni.setStorageSync('avatar',   (u['avatar']   ?? '') as string)
+                    uni.setStorageSync('isAdmin',  (u['isAdmin']  ?? 0)  as number)
+                    uni.setStorageSync('phone',    (u['phone']    ?? '') as string)
+                    refreshUser()
+                    loadMyBookings()
+                    uni.showToast({ title: '登录成功', icon: 'success', duration: 1200 })
+                  }
+                },
+                fail() { uni.hideLoading() }
+              })
+            } else {
+              uni.hideLoading()
+              uni.showToast({ title: '登录失败，请重试', icon: 'none' })
+            }
+          },
+          fail() {
+            uni.hideLoading()
+            uni.showToast({ title: '网络错误', icon: 'none' })
+          }
+        })
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '微信授权失败', icon: 'none' })
+      }
+    })
+  }
+
+  const callService = () => {
+    uni.makePhoneCall({ phoneNumber: '400-888-9999' })
+  }
+
+  const goBack = () => {
+    uni.reLaunch({ url: '/pages/login/login' })
+  }
+
+  // ── 日历 ──────────────────────────────────────────────
+  const now       = new Date()
+  const calYear   = ref(now.getFullYear())
+  const calMonth  = ref(now.getMonth() + 1)   // 1-indexed
+  const todayDay  = now.getDate()
+  const selectedDay = ref(now.getDate())
+
+  const isCurrentMonth = computed<boolean>(() : boolean => {
+    const n = new Date()
+    return calYear.value === n.getFullYear() && calMonth.value === (n.getMonth() + 1)
+  })
+
+  const monthLabel = computed<string>(() : string => {
+    return calYear.value + '年' + calMonth.value + '月'
+  })
+
+  const weekDays : string[] = ['日', '一', '二', '三', '四', '五', '六']
+
+  const calDays = computed<number[]>(() : number[] => {
+    const firstWeekDay = new Date(calYear.value, calMonth.value - 1, 1).getDay()
+    const totalDays    = new Date(calYear.value, calMonth.value, 0).getDate()
+    const arr : number[] = []
+    for (let i = 0; i < firstWeekDay; i++) arr.push(0)
+    for (let d = 1; d <= totalDays; d++) arr.push(d)
+    while (arr.length % 7 !== 0) arr.push(0)
+    return arr
+  })
+
+  const prevMonth = () => {
+    if (calMonth.value === 1) { calMonth.value = 12; calYear.value -= 1 }
+    else calMonth.value -= 1
+    selectedDay.value = 0
+  }
+  const nextMonth = () => {
+    if (calMonth.value === 12) { calMonth.value = 1; calYear.value += 1 }
+    else calMonth.value += 1
+    selectedDay.value = 0
+  }
+  const onDayClick = (d : number) => {
+    if (d > 0) selectedDay.value = d
+  }
+
+  // ── 表单 ──────────────────────────────────────────────
+  const formCount       = ref(1)
+  const formName        = ref('')
+  const formPhone       = ref('')
+  const formBookerName  = ref('')
+  const formBookerPhone = ref('')
+
+  const increaseCount = () => {
+    if (formCount.value < 50) formCount.value += 1
+  }
+  const decreaseCount = () => {
+    if (formCount.value > 1) formCount.value -= 1
+  }
+
+  const doSubmit = () => {
+    if (selectedDay.value === 0) {
+      uni.showToast({ title: '请选择日期', icon: 'none' }); return
+    }
+    if (formName.value.trim() === '') {
+      uni.showToast({ title: '请输入校内人员姓名', icon: 'none' }); return
+    }
+    if (formPhone.value.trim().length < 11) {
+      uni.showToast({ title: '请输入正确的联系电话', icon: 'none' }); return
+    }
+    if (formBookerName.value.trim() === '') {
+      uni.showToast({ title: '请输入预约人姓名', icon: 'none' }); return
+    }
+    if (formBookerPhone.value.trim().length < 11) {
+      uni.showToast({ title: '请输入正确的预约人电话', icon: 'none' }); return
+    }
+    const month = calMonth.value < 10 ? '0' + calMonth.value.toString() : calMonth.value.toString()
+    const day   = selectedDay.value < 10 ? '0' + selectedDay.value.toString() : selectedDay.value.toString()
+    const dateStr = calYear.value.toString() + '-' + month + '-' + day
+    const tk = token()
+    const header = tk !== ''
+      ? ({ 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' } as UTSJSONObject)
+      : ({ 'Content-Type': 'application/json' } as UTSJSONObject)
+    uni.showLoading({ title: '提交中...' })
+    uni.request({
+      url: BASE_URL + '/reservation/create',
+      method: 'POST',
+      header: header,
+      data: {
+        personCount:  formCount.value,
+        contactName:  formName.value.trim(),
+        contactPhone: formPhone.value.trim(),
+        bookerName:   formBookerName.value.trim(),
+        bookerPhone:  formBookerPhone.value.trim(),
+        visitDate:    dateStr
+      } as UTSJSONObject,
+      success(r) {
+        uni.hideLoading()
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) === 200) {
+          uni.showToast({ title: '预约成功 🎉', icon: 'success' })
+          formCount.value       = 1
+          formName.value        = ''
+          formPhone.value       = ''
+          formBookerName.value  = ''
+          formBookerPhone.value = ''
+          selectedDay.value     = 0
+          setTimeout(() => {
+            activeTab.value = 2
+            loadMyBookings()
+          }, 1500)
+        } else {
+          uni.showToast({ title: (res['message'] ?? '提交失败') as string, icon: 'none' })
+        }
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '网络错误，请重试', icon: 'none' })
+      }
+    })
+  }
+
+  // ── 我的预约 ───────────────────────────────────────────
+  const myBookings      = ref<BookItem[]>([])
+  const bookingsLoading = ref(false)
+
+  const loadMyBookings = () => {
+    const tk = token()
+    if (tk === '') return
+    bookingsLoading.value = true
+    uni.request({
+      url: BASE_URL + '/reservation/mine',
+      method: 'GET',
+      header: { 'Authorization': 'Bearer ' + tk } as UTSJSONObject,
+      success(r) {
+        bookingsLoading.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if ((res['code'] as number) === 200) {
+          const arr = res['data'] as UTSJSONArray
+          const result : BookItem[] = []
+          for (let i = 0; i < arr.length; i++) {
+            const b = arr[i] as UTSJSONObject
+            result.push({
+              id:          (b['id']          ?? 0)  as number,
+              personCount: (b['personCount'] ?? 1)  as number,
+              contactName: (b['contactName'] ?? '') as string,
+              bookerName:  (b['bookerName']  ?? '') as string,
+              visitDate:   (b['visitDate']   ?? '') as string,
+              status:      (b['status']      ?? 0)  as number,
+              statusLabel: (b['statusLabel'] ?? '') as string,
+              createTime:  (b['createTime']  ?? '') as string
+            } as BookItem)
+          }
+          myBookings.value = result
+        }
+      },
+      fail() { bookingsLoading.value = false }
+    })
+  }
+
+  // ── 预约须知 ───────────────────────────────────────────
+  const notices : NoticeItem[] = [
+    {
+      title: '实名预约',
+      desc: '校外人员入校需提前 1-3 天进行实名预约，请如实填写个人身份信息、到访事由及随行人员。'
+    },
+    {
+      title: '入校核验',
+      desc: '请在预约时间内从学校指定校门口入校，配合保安人员提供预约时填写的手机号进行身份核验。'
+    },
+    {
+      title: '取消规则',
+      desc: '因无法到访的，请提前 24 小时取消预约，频繁爽约或乱填信息将影响后续入校申请。'
+    },
+    {
+      title: '注意事项',
+      desc: '进校后请遵守学校教学秩序，禁止进入教学楼、实验室及学生宿舍区域，严禁携带违禁物品。'
+    },
+    {
+      title: '咨询帮助',
+      desc: '如有疑问，可联系活动的学院/部门老师，或拨打校园保卫处值班热线。'
+    }
+  ]
+
+  onLoad(() => {
+    const sys = uni.getSystemInfoSync()
+    statusH.value = sys.statusBarHeight ?? 44
+    refreshUser()       // 先读缓存秒显
+    fetchUserInfo()     // 再拉服务器最新角色
+    loadMyBookings()
+  })
+
+  onShow(() => {
+    refreshUser()       // 先读缓存秒显
+    fetchUserInfo()     // 再拉服务器最新角色（后台改了角色，回前台即生效）
+    loadMyBookings()
+  })
+</script>
+
+<style lang="scss" scoped>
+  $pink:       #F9A8C9;
+  $pink-light: #FFF0F5;
+  $pink-mid:   #FFD6E8;
+  $pink-dark:  #E8709A;
+  $text:       #1A1A1A;
+  $muted:      #9E9E9E;
+  $border:     #F3E4EC;
+
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #FAFAFA;
+  }
+  .status-bar { background-color: #FAFAFA; flex-shrink: 0; }
+
+  .scroll { flex: 1; }
+  .scroll-spacer { height: 24px; }
+
+  /* ══ 返回按钮 ══ */
+  .back-btn {
+    width: 36px; height: 36px;
+    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.85);
+    align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(249,168,201,0.25);
+    border: 1px solid $pink-mid;
+    flex-shrink: 0;
+    margin-right: 10px;
+  }
+  .back-btn:active { opacity: 0.55; }
+  .back-icon {
+    font-size: 22px; color: $pink-dark;
+    font-weight: 400; line-height: 22px;
+  }
+
+  /* ══ 顶部标题区 ══ */
+  .top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px 16px 16px;
+  }
+  .title-block { flex: 1; flex-direction: column; }
+  .page-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: $text;
+    letter-spacing: 1px;
+  }
+  .title-underline {
+    width: 52px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: $pink;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .page-sub { font-size: 12px; color: $muted; }
+
+  /* 插画圆形 */
+  .top-illus-wrap {
+    width: 90px; height: 90px;
+    border-radius: 45px;
+    overflow: hidden;
+    border: 3px solid $pink-mid;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .top-illus { width: 90px; height: 90px; }
+  .illus-round-mask {
+    position: absolute; inset: 0;
+    border-radius: 45px;
+    border: 3px solid rgba(255,255,255,0.4);
+  }
+
+  /* ══ 通用卡片 ══ */
+  .card {
+    background-color: #fff;
+    border-radius: 20px;
+    margin: 0 16px 16px 16px;
+    box-shadow: 0 4px 20px rgba(249,168,201,0.12);
+    border: 1px solid $border;
+  }
+
+  /* ══ 日历卡片 ══ */
+  .cal-card { padding: 16px; }
+  .cal-header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .cal-nav {
+    width: 32px; height: 32px;
+    border-radius: 16px;
+    background-color: $pink-light;
+    align-items: center; justify-content: center;
+  }
+  .cal-nav-text { font-size: 18px; color: $pink-dark; font-weight: 600; line-height: 20px; }
+  .cal-month-text {
+    flex: 1;
+    text-align: center;
+    font-size: 15px; font-weight: 700; color: $text;
+  }
+  .cal-heart { font-size: 16px; color: $pink; margin-left: 6px; }
+
+  .cal-week-row {
+    flex-direction: row;
+    margin-bottom: 8px;
+  }
+  .cal-wd {
+    flex: 1;
+    text-align: center;
+    font-size: 11px; color: $muted; font-weight: 600;
+  }
+
+  .cal-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .cal-cell {
+    width: 14.28%;
+    align-items: center;
+    padding: 3px 0;
+  }
+  .cal-day-inner {
+    width: 34px; height: 34px;
+    border-radius: 17px;
+    align-items: center; justify-content: center;
+  }
+  .cal-day-today {
+    background-color: $pink-light;
+    border: 1px solid $pink-mid;
+  }
+  .cal-day-selected {
+    background-color: $pink;
+    box-shadow: 0 4px 12px rgba(249,168,201,0.5);
+  }
+  .cal-day-num { font-size: 14px; color: $text; }
+  .cal-day-num-sel { color: #fff; font-weight: 700; }
+
+  /* ══ 人数步进器 ══ */
+  .stepper {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .stepper-btn {
+    width: 32px; height: 32px;
+    border-radius: 16px;
+    background-color: $pink-light;
+    border: 1.5px solid $pink-mid;
+    align-items: center; justify-content: center;
+  }
+  .stepper-btn:active { opacity: 0.6; }
+  .stepper-btn-text {
+    font-size: 18px; color: $pink-dark;
+    font-weight: 600; line-height: 18px;
+  }
+  .stepper-num {
+    font-size: 18px; font-weight: 700; color: $text;
+    min-width: 44px; text-align: center;
+  }
+
+  /* ══ 表单卡片 ══ */
+  .form-card { padding: 4px 16px; }
+  .form-row {
+    flex-direction: row;
+    align-items: center;
+    height: 52px;
+  }
+  .form-label {
+    font-size: 14px; font-weight: 600; color: $text;
+    width: 36px; flex-shrink: 0;
+  }
+  .form-input {
+    flex: 1;
+    height: 52px;
+    font-size: 14px; color: $text;
+    margin-left: 12px;
+  }
+  .form-divider {
+    height: 0.5px;
+    background-color: $border;
+    margin: 0 0 0 48px;
+  }
+
+  /* ══ 提交按钮 ══ */
+  .submit-btn {
+    margin: 20px 16px 0 16px;
+    height: 54px;
+    border-radius: 27px;
+    background-color: $pink;
+    align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(249,168,201,0.45);
+  }
+  .submit-btn:active { opacity: 0.75; }
+  .submit-text {
+    font-size: 16px; font-weight: 700;
+    color: #fff; letter-spacing: 2px;
+  }
+
+  /* ══ 预约须知 ══ */
+  .notice-wrap { padding: 24px 16px 0 16px; }
+  .notice-title {
+    font-size: 22px; font-weight: 800; color: $text;
+    margin-bottom: 20px;
+  }
+  .notice-card {
+    flex-direction: row;
+    background-color: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 1px solid $border;
+    box-shadow: 0 2px 10px rgba(249,168,201,0.08);
+  }
+  .notice-num-wrap {
+    width: 28px; height: 28px; border-radius: 14px;
+    background-color: $pink;
+    align-items: center; justify-content: center;
+    flex-shrink: 0; margin-right: 12px; margin-top: 2px;
+  }
+  .notice-num { font-size: 13px; color: #fff; font-weight: 700; }
+  .notice-body { flex: 1; }
+  .notice-head { font-size: 14px; font-weight: 700; color: $text; margin-bottom: 4px; }
+  .notice-desc { font-size: 12px; color: $muted; line-height: 18px; }
+
+  /* ══ 我的 Tab ══ */
+  .my-header {
+    position: relative;
+    background-color: #fff;
+    padding: 28px 20px 24px 20px;
+    margin-bottom: 8px;
+    align-items: center;
+    overflow: hidden;
+  }
+  .my-header-bg {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 100%;
+    background: linear-gradient(160deg, $pink-light 0%, rgba(255,255,255,0) 65%);
+  }
+  .my-user-card {
+    align-items: center;
+    width: 100%;
+  }
+  .my-avatar-wrap {
+    width: 80px; height: 80px;
+    border-radius: 40px;
+    overflow: hidden;
+    border: 3px solid $pink-mid;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 16px rgba(249,168,201,0.30);
+    align-items: center; justify-content: center;
+    background-color: $pink-light;
+  }
+  .my-avatar { width: 80px; height: 80px; }
+  .my-avatar-default {
+    width: 80px; height: 80px;
+    border-radius: 40px;
+    background-color: $pink-light;
+    align-items: center; justify-content: center;
+  }
+  .my-avatar-icon { font-size: 32px; }
+  .my-nickname {
+    font-size: 18px; font-weight: 700; color: $text;
+    margin-bottom: 12px; letter-spacing: 0.5px;
+  }
+  .my-nickname-muted {
+    font-size: 14px; color: $muted;
+    margin-bottom: 14px;
+  }
+  .my-phone {
+    font-size: 13px; color: $muted; margin-bottom: 10px; letter-spacing: 0.5px;
+  }
+  .my-phone-btn {
+    height: 32px; padding: 0 16px;
+    border-radius: 16px;
+    background-color: $pink-light;
+    border: 1px solid $pink-mid;
+    align-items: center; justify-content: center;
+    margin-bottom: 10px;
+    /* 重置微信 button 默认样式 */
+    line-height: 32px;
+  }
+  .my-phone-btn-text { font-size: 12px; color: $pink-dark; font-weight: 600; }
+
+  .my-edit-btn {
+    height: 34px; padding: 0 22px;
+    border-radius: 17px;
+    border: 1.5px solid $pink;
+    align-items: center; justify-content: center;
+    background-color: #fff;
+  }
+  .my-edit-btn:active { opacity: 0.6; }
+  .my-edit-text { font-size: 13px; color: $pink-dark; font-weight: 600; }
+  .my-login-btn {
+    height: 40px; padding: 0 28px;
+    border-radius: 20px;
+    background-color: $pink;
+    align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(249,168,201,0.40);
+  }
+  .my-login-btn:active { opacity: 0.72; }
+  .my-login-text { font-size: 14px; color: #fff; font-weight: 700; letter-spacing: 1px; }
+
+  /* 分区标题 */
+  .my-section { padding: 0 16px 8px 16px; }
+  .my-section-title {
+    font-size: 15px; font-weight: 700; color: $text;
+    margin-bottom: 12px; margin-top: 16px;
+  }
+
+  /* 管理员核销入口 */
+  .admin-entry-card {
+    flex-direction: row;
+    align-items: center;
+    background: linear-gradient(135deg, rgba(249,168,201,0.18) 0%, rgba(255,240,245,0.95) 100%);
+    border-radius: 16px;
+    padding: 16px;
+    border: 1.5px solid rgba(249,168,201,0.45);
+    box-shadow: 0 4px 16px rgba(249,168,201,0.20);
+  }
+  .admin-entry-card:active { opacity: 0.75; }
+  .admin-entry-icon-wrap {
+    width: 44px; height: 44px; border-radius: 22px;
+    background-color: rgba(249,168,201,0.25);
+    align-items: center; justify-content: center;
+    margin-right: 14px; flex-shrink: 0;
+  }
+  .admin-entry-icon { font-size: 22px; }
+  .admin-entry-info { flex: 1; }
+  .admin-entry-title { font-size: 15px; font-weight: 700; color: $text; margin-bottom: 3px; }
+  .admin-entry-desc  { font-size: 12px; color: $muted; }
+  .admin-entry-arrow { font-size: 22px; color: $pink; font-weight: 600; margin-left: 8px; }
+
+  /* 预约列表 */
+  .empty-book { padding: 40px 0; align-items: center; }
+  .empty-emoji { font-size: 40px; margin-bottom: 12px; }
+  .empty-text { font-size: 13px; color: $muted; }
+  .book-card {
+    flex-direction: row;
+    align-items: center;
+    background-color: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 1px solid $border;
+    box-shadow: 0 2px 10px rgba(249,168,201,0.08);
+  }
+  .book-left { flex: 1; }
+  .book-date { font-size: 15px; font-weight: 700; color: $text; }
+  .book-time { font-size: 12px; color: $muted; margin-top: 4px; }
+  .book-right { align-items: flex-end; }
+  .book-name { font-size: 14px; color: $text; font-weight: 600; }
+  .book-status-tag {
+    margin-top: 6px;
+    padding: 3px 10px;
+    background-color: $pink-light;
+    border-radius: 99px;
+    border: 1px solid $pink-mid;
+  }
+  .book-status-text { font-size: 11px; color: $pink-dark; font-weight: 600; }
+  .book-tag-review { background-color: #F5F3FF; border-color: #DDD6FE; }
+  .book-tag-review .book-status-text { color: #7C3AED; }
+  .book-tag-done   { background-color: #F0FDF4; border-color: #86EFAC; }
+  .book-tag-done   .book-status-text { color: #15803D; }
+  .book-tag-cancel { background-color: #F5F5F5; border-color: #E5E5E5; }
+  .book-tag-cancel .book-status-text { color: #737373; }
+
+  /* 客服卡片 */
+  .service-card {
+    flex-direction: row;
+    align-items: center;
+    background-color: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    border: 1px solid $border;
+    box-shadow: 0 2px 10px rgba(249,168,201,0.08);
+  }
+  .service-icon-wrap {
+    width: 42px; height: 42px;
+    border-radius: 21px;
+    background-color: $pink-light;
+    align-items: center; justify-content: center;
+    margin-right: 14px;
+    flex-shrink: 0;
+  }
+  .service-icon-text { font-size: 20px; }
+  .service-info { flex: 1; }
+  .service-label { font-size: 12px; color: $muted; margin-bottom: 3px; }
+  .service-phone { font-size: 17px; font-weight: 700; color: $text; letter-spacing: 1px; }
+  .service-arrow { font-size: 20px; color: $pink; font-weight: 600; margin-left: 8px; }
+
+  /* ══ 底部 Tab Bar ══ */
+  .tab-bar {
+    flex-direction: row;
+    background-color: #fff;
+    border-top-width: 0.5px;
+    border-top-color: $border;
+    flex-shrink: 0;
+    padding-bottom: 20px;
+  }
+  .tab-item {
+    flex: 1;
+    align-items: center;
+    padding: 10px 0 4px 0;
+    position: relative;
+  }
+  .tab-icon { font-size: 20px; margin-bottom: 4px; }
+  .tab-label { font-size: 10px; color: $muted; }
+  .tab-label-active { color: $pink-dark; font-weight: 700; }
+  .tab-active-line {
+    position: absolute;
+    bottom: 6px;
+    width: 18px; height: 3px;
+    border-radius: 2px;
+    background-color: $pink;
+  }
+</style>

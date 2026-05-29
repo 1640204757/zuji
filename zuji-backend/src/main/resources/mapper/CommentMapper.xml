@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.zuji.zuji.modules.comment.mapper.CommentMapper">
+
+    <!--
+        收到的评论：别人评论了我的哪些打卡
+        3 表 JOIN（comment / user / checkin），排除自己给自己的评论
+    -->
+    <select id="selectReceivedComments"
+            resultType="com.zuji.zuji.modules.comment.vo.CommentReceivedVO">
+        SELECT co.create_time AS commentTime,
+               u.id           AS commenterId,
+               u.nickname,
+               u.avatar,
+               co.content,
+               c.id           AS checkinId,
+               c.title        AS checkinTitle,
+               c.cover_image  AS checkinCover
+        FROM   comment co
+               JOIN user    u ON u.id  = co.user_id
+               JOIN checkin c ON c.id  = co.checkin_id
+        WHERE  c.user_id  = #{myUserId}
+          AND  co.user_id != #{myUserId}
+        ORDER  BY co.create_time DESC
+        LIMIT  #{limit}
+    </select>
+
+</mapper>

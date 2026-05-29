@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.zuji.zuji.modules.like.mapper.CheckinLikeMapper">
+
+    <!--
+        收到的点赞：别人赞了我的哪些打卡
+        需要 3 表 JOIN（checkin_like / user / checkin），MyBatis-Plus 不支持，使用 MyBatis XML
+    -->
+    <select id="selectReceivedLikes"
+            resultType="com.zuji.zuji.modules.like.vo.ReceivedLikeVO">
+        SELECT cl.create_time  AS likeTime,
+               u.id            AS userId,
+               u.nickname,
+               u.avatar,
+               c.id            AS checkinId,
+               c.title         AS checkinTitle,
+               c.cover_image   AS checkinCover
+        FROM   checkin_like cl
+               JOIN user    u ON u.id = cl.user_id
+               JOIN checkin c ON c.id = cl.checkin_id
+        WHERE  c.user_id = #{myUserId}
+        ORDER  BY cl.create_time DESC
+        LIMIT  #{limit}
+    </select>
+
+    <!--
+        我点赞过的打卡列表（分页）
+        需要 2 表 JOIN（checkin_like / checkin），使用 MyBatis XML
+    -->
+    <select id="selectMyLiked"
+            resultType="com.zuji.zuji.modules.like.vo.MyLikedVO">
+        SELECT c.id,
+               c.title,
+               c.cover_image   AS coverImage,
+               c.like_count    AS likeCount,
+               c.comment_count AS commentCount,
+               c.city,
+               cl.create_time  AS likeTime
+        FROM   checkin_like cl
+               JOIN checkin c ON c.id = cl.checkin_id
+        WHERE  cl.user_id = #{userId}
+        ORDER  BY cl.create_time DESC
+        LIMIT  #{limit}
+        OFFSET #{offset}
+    </select>
+
+</mapper>

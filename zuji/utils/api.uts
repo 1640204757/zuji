@@ -1,0 +1,24 @@
+/**
+ * ======================================================
+ * API 地址配置 —— 每次切换环境只改 BASE_URL 这一行
+ * ======================================================
+ *
+ * 【方式一】本地局域网 IP（手机和电脑连同一个 WiFi 或热点时用）
+ *   - 查电脑 IP：Win+R → cmd → ipconfig → 看"无线局域网"的 IPv4
+ *   - 缺点：微信真机上 HTTP 图片不显示（微信要求图片必须 HTTPS）
+ *
+ * 【方式二】Cloudflare Tunnel（推荐真机调试时用，图片能正常显示）
+ *   - 先运行隧道：cloudflared tunnel --url http://localhost:9011
+ *   - 把生成的 https://xxxx.trycloudflare.com 填到下面
+ *   - 同时要改后端 application.yml 的 base-url（见注释）
+ *   - 注意：每次重启地址会变
+ *
+ * 【方式三】正式上线后
+ *   - 改成服务器域名，例如 'https://api.zuji.com'
+ * ======================================================
+ */
+
+// ↓↓↓ 把下面这行改成你当前用的地址 ↓↓↓
+export const BASE_URL = 'http://your_local_ip:9011'
+// export const BASE_URL = 'https://xxxx.trycloudflare.com'   // Cloudflare Tunnel 地址（每次重启后更新）
+// export const BASE_URL = 'https://api.zuji.com'             // 正式服务器地址

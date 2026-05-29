@@ -1,0 +1,71 @@
+import { BASE_URL } from '@/utils/api.uts'
+
+/**
+ * 统一请求封装：
+ *  - 自动带 Authorization header
+ *  - 遇到 code=401 / HTTP 401 时清 token 并跳登录页
+ */
+
+type RequestOptions = {
+  url : string
+  method : string
+  data ?: UTSJSONObject | null
+  header ?: UTSJSONObject | null
+}
+
+type RequestResult = {
+  ok : boolean
+  data : UTSJSONObject | null
+  message : string
+}
+
+function redirectLogin() {
+  uni.removeStorageSync('token')
+  uni.removeStorageSync('userId')
+  uni.removeStorageSync('nickname')
+  uni.removeStorageSync('avatar')
+  uni.reLaunch({ url: '/pages/login/login' })
+}
+
+export function authRequest(options : RequestOptions) : Promise<RequestResult> {
+  const token = uni.getStorageSync('token') as string
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + token
+  } as UTSJSONObject
+
+  return new Promise<RequestResult>((resolve, reject) => {
+    uni.request({
+      url: BASE_URL + options.url,
+      method: options.method as any,
+      data: options.data ?? null,
+      header: headers,
+      success(r) {
+        const statusCode = r.statusCode as number
+        if (statusCode === 401) {
+          redirectLogin()
+          reject(new Error('UNAUTHORIZED'))
+          return
+        }
+
+        const res = r.data as UTSJSONObject
+        const code = res['code'] as number
+
+        if (code === 401) {
+          redirectLogin()
+          reject(new Error('UNAUTHORIZED'))
+          return
+        }
+
+        resolve({
+          ok: code === 200 || code === 0,
+          data: res['data'] as UTSJSONObject | null,
+          message: (res['message'] ?? '') as string
+        } as RequestResult)
+      },
+      fail(err) {
+        reject(new Error(err.errMsg as string))
+      }
+    })
+  })
+}

@@ -1,0 +1,238 @@
+<template>
+  <scroll-view
+    class="page"
+    scroll-y="true"
+    :lower-threshold="80"
+    @scrolltolower="loadMore">
+
+    <!-- 瀑布流 -->
+    <view class="waterfall">
+      <!-- 左列 -->
+      <view class="wf-col">
+        <view
+          class="wf-card"
+          v-for="(p, i) in left"
+          :key="i"
+          @click="onTap(p.id)">
+          <view class="wf-thumb-wrap">
+            <image
+              class="wf-thumb"
+              :src="p.coverImage !== '' ? p.coverImage : '/static/logo.png'"
+              :style="'height: ' + thumbH(i) + 'px;'"
+              mode="aspectFill"
+              @error="p.coverImage = '/static/logo.png'" />
+            <view v-if="p.likeCount >= 1000" class="hot-badge">
+              <text class="hot-text">🔥 HOT</text>
+            </view>
+          </view>
+          <view class="wf-info">
+            <text class="wf-title">{{ p.title }}</text>
+            <text v-if="(p.locationName ?? '') !== ''" class="wf-loc">📍 {{ p.locationName }}</text>
+            <view class="wf-bottom">
+              <view class="wf-tag" :class="tagClass(p.type)">
+                <text class="wf-tag-text">{{ typeLabel(p.type) }}</text>
+              </view>
+              <text class="wf-likes">❤ {{ formatCount(p.likeCount) }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 右列 -->
+      <view class="wf-col">
+        <view
+          class="wf-card"
+          v-for="(p, i) in right"
+          :key="i"
+          @click="onTap(p.id)">
+          <view class="wf-thumb-wrap">
+            <image
+              class="wf-thumb"
+              :src="p.coverImage !== '' ? p.coverImage : '/static/logo.png'"
+              :style="'height: ' + thumbH(i + 1) + 'px;'"
+              mode="aspectFill"
+              @error="p.coverImage = '/static/logo.png'" />
+            <view v-if="p.likeCount >= 1000" class="hot-badge">
+              <text class="hot-text">🔥 HOT</text>
+            </view>
+          </view>
+          <view class="wf-info">
+            <text class="wf-title">{{ p.title }}</text>
+            <text v-if="(p.locationName ?? '') !== ''" class="wf-loc">📍 {{ p.locationName }}</text>
+            <view class="wf-bottom">
+              <view class="wf-tag" :class="tagClass(p.type)">
+                <text class="wf-tag-text">{{ typeLabel(p.type) }}</text>
+              </view>
+              <text class="wf-likes">❤ {{ formatCount(p.likeCount) }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="loading" class="tip"><text>加载中...</text></view>
+    <view v-else-if="!hasMore && list.length > 0" class="tip"><text>—— 没有更多了 ——</text></view>
+    <view v-if="list.length === 0 && !loading" class="tip"><text>暂无推荐内容</text></view>
+
+    <view style="height: 30px;"></view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type Poi = {
+    id: number, title: string, coverImage: string,
+    locationName: string, type: string,
+    likeCount: number
+  }
+
+  const list  = ref<Poi[]>([])
+  const left  = ref<Poi[]>([])
+  const right = ref<Poi[]>([])
+  const page     = ref(1)
+  const hasMore  = ref(true)
+  const loading  = ref(false)
+
+  const token = () : string => uni.getStorageSync('token') as string
+
+  const thumbH = (i : number) : number => {
+    const base = [160, 200, 180, 220, 170, 210]
+    return base[i % base.length]
+  }
+
+  const typeLabel = (t : string) : string => {
+    if (t === 'SCENIC')   return '景点'
+    if (t === 'FOOD')     return '美食'
+    if (t === 'HOTEL')    return '住宿'
+    if (t === 'ACTIVITY') return '活动'
+    return '其他'
+  }
+
+  const tagClass = (t : string) : string => {
+    if (t === 'SCENIC')   return 'tag-scenic'
+    if (t === 'FOOD')     return 'tag-food'
+    if (t === 'HOTEL')    return 'tag-hotel'
+    if (t === 'ACTIVITY') return 'tag-activity'
+    return 'tag-other'
+  }
+
+  const formatCount = (n : number) : string => {
+    if (n >= 1000) return (Math.floor(n / 100) / 10).toString() + 'k'
+    return n.toString()
+  }
+
+  const load = () => {
+    if (loading.value || !hasMore.value) return
+    loading.value = true
+    uni.request({
+      url: BASE_URL + '/checkin/nearby-page?page=' + page.value + '&pageSize=10',
+      method: 'GET',
+      header: { 'Authorization': 'Bearer ' + token() } as UTSJSONObject,
+      success(r) {
+        loading.value = false
+        const res = r.data as UTSJSONObject
+        if (res['code'] as number !== 200) return
+        const data = res['data'] as UTSJSONObject
+        const records = data['records'] as UTSJSONArray
+        const arr : Poi[] = []
+        for (let i = 0; i < records.length; i++) {
+          const c = records[i] as UTSJSONObject
+          arr.push({
+            id: c['id'] as number,
+            title: c['title'] as string,
+            coverImage: (c['coverImage'] ?? '') as string,
+            locationName: (c['locationName'] ?? '') as string,
+            type: (c['type'] ?? 'OTHER') as string,
+            likeCount: (c['likeCount'] ?? 0) as number
+          } as Poi)
+        }
+        // 追加并分左右列
+        for (let i = 0; i < arr.length; i++) {
+          list.value.push(arr[i])
+          const idx = list.value.length - 1
+          if (idx % 2 === 0) left.value.push(arr[i])
+          else right.value.push(arr[i])
+        }
+        hasMore.value = (data['hasMore'] ?? false) as boolean
+        if (hasMore.value) page.value++
+      },
+      fail() { loading.value = false }
+    })
+  }
+
+  const loadMore = () => { load() }
+
+  const onTap = (id : number) => {
+    uni.navigateTo({ url: '/pages/checkin-detail/checkin-detail?id=' + id })
+  }
+
+  onLoad(() => { load() })
+</script>
+
+<style lang="scss" scoped>
+  $primary: #4A90E2;
+
+  .page {
+    background-color: #F7FBFF;
+    min-height: 100vh;
+  }
+
+  .waterfall {
+    flex-direction: row;
+    padding: 10px 8px 0 8px;
+  }
+  .wf-col {
+    flex: 1;
+    flex-direction: column;
+    padding: 0 4px;
+  }
+  .wf-card {
+    background-color: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+    box-shadow: 0 2px 8px rgba(74,144,226,0.08);
+  }
+  .wf-thumb-wrap { position: relative; }
+  .wf-thumb { width: 100%; border-radius: 0; }
+  .hot-badge {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(255,80,60,0.88);
+    border-radius: 8px; padding: 2px 7px;
+  }
+  .hot-text { font-size: 10px; color: #fff; font-weight: 700; }
+
+  .wf-info { padding: 8px 10px 10px 10px; }
+  .wf-title {
+    font-size: 13px; font-weight: 600; color: #1C2A3A;
+    line-height: 18px;
+  }
+  .wf-loc {
+    font-size: 11px; color: #8FA3BA; margin-top: 3px; line-height: 16px;
+  }
+  .wf-bottom {
+    flex-direction: row; align-items: center;
+    justify-content: space-between; margin-top: 6px;
+  }
+  .wf-tag {
+    border-radius: 6px; padding: 2px 7px;
+  }
+  .wf-tag-text { font-size: 10px; font-weight: 600; }
+  .tag-scenic   { background: #E8F4FF; }
+  .tag-scenic   .wf-tag-text { color: $primary; }
+  .tag-food     { background: #FFF3E8; }
+  .tag-food     .wf-tag-text { color: #F5820D; }
+  .tag-hotel    { background: #F0F8F0; }
+  .tag-hotel    .wf-tag-text { color: #2E9E52; }
+  .tag-activity { background: #FBF0FF; }
+  .tag-activity .wf-tag-text { color: #9B51E0; }
+  .tag-other    { background: #F2F2F7; }
+  .tag-other    .wf-tag-text { color: #8E8E93; }
+  .wf-likes { font-size: 11px; color: #E0547A; }
+
+  .tip {
+    padding: 20px 0; align-items: center;
+  }
+  .tip text { font-size: 12px; color: #8FA3BA; }
+</style>

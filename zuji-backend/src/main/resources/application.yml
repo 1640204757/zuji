@@ -1,0 +1,89 @@
+server:
+  port: 9011
+spring:
+  application:
+    name: zuji-backend
+  freemarker:
+    enabled: false  # ???? FreeMarker ???????
+  datasource:
+    url: jdbc:mysql://localhost:3306/zuji?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&tinyInt1isBit=false
+    username: root
+    password: Your own password
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 3000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-test-query: SELECT 1
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 1
+      password: Your own password
+  servlet:
+    multipart:
+      max-file-size: 20MB        # 单文件最大 20MB（默认 1MB）
+      max-request-size: 80MB     # 单次请求总量 80MB（默认 10MB）
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    # 生产/开发环境用 SLF4J，不用 StdOut（StdOut 严重拖慢性能）
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+    default-fetch-size: 100
+    default-statement-timeout: 10
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+wx:
+  appid: Your own appid
+  secret: Your own secret
+  login-url: https://api.weixin.qq.com/sns/jscode2session
+jwt:
+  secret: Your own secret
+  ttl: 7d   # token 有效期：7 天
+
+# 高德地图 Web 服务（用于 /geo/search 关键词搜索）
+# 申请地址：https://lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加 Key → 服务平台选 Web 服务
+amap:
+  key: ${AMAP_KEY:Your own key}   # 优先读环境变量，没有就用默认（个人开发 key）
+
+# 文件上传配置
+# ======================================================
+# base-url 说明：上传图片后返回给前端的图片地址前缀
+# 改这里的同时，前端 utils/api.uts 的 BASE_URL 也要一起改，保持一致
+#
+# 【方式一】本地局域网（手机和电脑同网络）
+#   base-url: http://172.18.0.163:9011
+#   缺点：微信真机图片不显示（微信要求图片必须 HTTPS）
+#
+# 【方式二】Cloudflare Tunnel（真机调试推荐，图片能正常显示）
+#   先启动隧道拿到地址，再填到下面
+#   改完必须重启后端才生效
+#   同时要更新数据库旧图片 URL，见 D:\学习\appSoftware\cloudflared\每次启动操作说明.md
+#
+# 【方式三】正式上线
+#   base-url: https://你的域名
+# ======================================================
+upload:
+  dir: ./uploads                           # 本地存储目录，自动创建（也可填绝对路径）
+  url-prefix: /files                       # 对外访问前缀
+#  base-url: http://10.76.180.168:9011
+  base-url: http://your_local_ip:9011      # ← 当前使用：本地局域网 IP（改成你自己的）
+#  base-url: https://xxxx.trycloudflare.com  # ← Cloudflare Tunnel（每次重启后更新此地址）
+#  base-url: https://api.zuji.com            # ← 正式服务器地址

@@ -1,0 +1,742 @@
+<template>
+  <scroll-view class="page" scroll-y="true" @scrolltolower="loadMore">
+    <!-- 顶部用户卡 -->
+    <view class="header">
+      <view class="user-card">
+        <!-- 头像：可点击直接弹微信选头像（小红书风） -->
+        <button class="avatar-btn"
+                open-type="chooseAvatar"
+                @chooseavatar="onChooseAvatar">
+          <image class="avatar"
+                 :src="userInfo.avatar !== '' ? userInfo.avatar : '/static/logo.png'"
+                 mode="aspectFill"
+                 @error="userInfo.avatar = ''" />
+          <view v-if="userInfo.avatar === ''" class="avatar-add">
+            <text class="avatar-add-text">+</text>
+          </view>
+        </button>
+
+        <view class="user-meta" v-if="isLogin">
+          <text class="nickname">{{ userInfo.nickname !== '' ? userInfo.nickname : '微信用户' }}</text>
+          <text class="signature">{{ userInfo.signature !== '' ? userInfo.signature : '一句话介绍自己' }}</text>
+          <text class="user-id">UID: {{ userInfo.id }}</text>
+        </view>
+        <view class="user-meta" v-else @click="doWxLogin">
+          <text class="nickname">点击登录账户</text>
+          <text class="signature">解锁更多精彩功能</text>
+        </view>
+
+        <view v-if="isLogin" class="edit-btn" @click="goEdit">
+          <text class="edit-text">编辑资料</text>
+        </view>
+      </view>
+
+      <!-- 4 项统计 -->
+      <view v-if="isLogin" class="stats">
+        <view class="stat-cell" @click="onStatClick('checkin')">
+          <text class="stat-num">{{ stats.checkinCount }}</text>
+          <text class="stat-label">打卡</text>
+        </view>
+        <view class="stat-cell" @click="onStatClick('city')">
+          <text class="stat-num">{{ stats.cityCount }}</text>
+          <text class="stat-label">城市</text>
+        </view>
+        <view class="stat-cell" @click="onStatClick('like')">
+          <text class="stat-num">{{ stats.likeCount }}</text>
+          <text class="stat-label">获赞</text>
+        </view>
+        <view class="stat-cell" @click="onStatClick('comment')">
+          <text class="stat-num">{{ stats.commentCount }}</text>
+          <text class="stat-label">评论</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tab 切换 -->
+    <view v-if="isLogin" class="tabs">
+      <view
+        class="tab"
+        :class="{ active: activeTab === 'mine' }"
+        @click="switchTab('mine')">
+        <text class="tab-text">我的打卡</text>
+        <view v-if="activeTab === 'mine'" class="tab-underline"></view>
+      </view>
+      <view
+        class="tab"
+        :class="{ active: activeTab === 'likes' }"
+        @click="switchTab('likes')">
+        <text class="tab-text">点赞</text>
+        <view v-if="activeTab === 'likes'" class="tab-underline"></view>
+      </view>
+      <view
+        class="tab"
+        :class="{ active: activeTab === 'favs' }"
+        @click="switchTab('favs')">
+        <text class="tab-text">收藏</text>
+        <view v-if="activeTab === 'favs'" class="tab-underline"></view>
+      </view>
+    </view>
+
+    <!-- 内容区：我的打卡 grid -->
+    <view v-if="isLogin && activeTab === 'mine'" class="grid">
+      <view class="grid-cell" v-for="(c, i) in myList" :key="i" @click="goDetail(c.id)">
+        <image class="grid-img" :src="c.coverImage" mode="aspectFill"
+               @error="c.coverImage = '/static/logo.png'" />
+        <view class="grid-mask"></view>
+        <view class="grid-info">
+          <text class="grid-title">{{ c.title }}</text>
+          <view class="grid-meta">
+            <text class="grid-likes">❤ {{ c.likeCount }}</text>
+            <text class="grid-comments">💬 {{ c.commentCount }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="isLogin && activeTab === 'mine' && myList.length === 0" class="empty">
+      <text class="empty-emoji">🗺</text>
+      <text class="empty-text">还没有打卡，去地图看看吧</text>
+    </view>
+
+    <!-- 点赞 Tab：我赞过的打卡 -->
+    <view v-if="isLogin && activeTab === 'likes'" class="grid">
+      <view class="grid-cell" v-for="(c, i) in likedList" :key="i" @click="goDetail(c.id)">
+        <image
+          class="grid-img"
+          :src="(c.coverImage ?? '') !== '' ? c.coverImage : '/static/logo.png'"
+          mode="aspectFill"
+          @error="c.coverImage = '/static/logo.png'" />
+        <view class="grid-mask"></view>
+        <view class="grid-info">
+          <text class="grid-title">{{ c.title }}</text>
+          <view class="grid-meta">
+            <text class="grid-likes">❤ {{ c.likeCount }}</text>
+            <text class="grid-comments">💬 {{ c.commentCount }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view v-if="isLogin && activeTab === 'likes' && !likedLoading && likedList.length === 0" class="empty">
+      <text class="empty-emoji">🤍</text>
+      <text class="empty-text">还没有点赞过任何打卡</text>
+    </view>
+    <view v-if="isLogin && activeTab === 'likes' && likedLoading" class="empty">
+      <text class="empty-text">加载中...</text>
+    </view>
+
+    <!-- 收藏 Tab -->
+    <view v-if="isLogin && activeTab === 'favs'" class="grid">
+      <view class="grid-cell" v-for="(c, i) in favList" :key="i" @click="goDetail(c.id)">
+        <image class="grid-img"
+               :src="(c.coverImage ?? '') !== '' ? c.coverImage : '/static/logo.png'"
+               mode="aspectFill"
+               @error="c.coverImage = '/static/logo.png'" />
+        <view class="grid-mask"></view>
+        <view class="grid-info">
+          <text class="grid-title">{{ c.title }}</text>
+          <view class="grid-meta">
+            <text class="grid-likes">❤ {{ c.likeCount }}</text>
+            <text class="grid-comments">💬 {{ c.commentCount }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view v-if="isLogin && activeTab === 'favs' && !favLoading && favList.length === 0" class="empty">
+      <text class="empty-emoji">⭐️</text>
+      <text class="empty-text">还没有收藏任何打卡</text>
+    </view>
+    <view v-if="isLogin && activeTab === 'favs' && favLoading" class="empty">
+      <text class="empty-text">加载中...</text>
+    </view>
+
+    <!-- 未登录（滚动区空内容提示） -->
+    <view v-if="!isLogin" class="login-tip">
+      <text class="login-tip-emoji">🗺</text>
+      <text class="login-text">登录后即可查看与管理你的足迹</text>
+      <view class="login-btn-outline" @click="doWxLogin">
+        <text class="login-btn-text">微信一键登录</text>
+      </view>
+    </view>
+
+    <view class="bottom-spacer"></view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type UserInfo = { id: number, nickname: string, avatar: string, signature: string }
+  type Stats = { checkinCount: number, cityCount: number, likeCount: number, commentCount: number }
+  type CheckinCard = {
+    id: number, title: string, coverImage: string,
+    likeCount: number, commentCount: number
+  }
+
+  const isLogin = ref(false)
+  const userInfo = ref<UserInfo>({ id: 0, nickname: '', avatar: '', signature: '' } as UserInfo)
+  const stats = ref<Stats>({ checkinCount: 0, cityCount: 0, likeCount: 0, commentCount: 0 } as Stats)
+  const myList = ref<CheckinCard[]>([])
+  const activeTab = ref('mine')
+
+  // 我的打卡分页
+  const page = ref(1)
+  const hasMore = ref(true)
+  const loading = ref(false)
+
+  // 我赞过的打卡
+  const likedList = ref<CheckinCard[]>([])
+  const likedLoading = ref(false)
+  const likedPage = ref(1)
+  const likedHasMore = ref(true)
+
+  // 我收藏的打卡
+  const favList = ref<CheckinCard[]>([])
+  const favLoading = ref(false)
+  const favPage = ref(1)
+  const favHasMore = ref(true)
+
+  const token = () : string => uni.getStorageSync('token') as string
+  const auth = () : UTSJSONObject =>
+    ({ 'Authorization': 'Bearer ' + token() } as UTSJSONObject)
+
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    const code = res['code'] as number
+    if (code === 401) {
+      uni.removeStorageSync('token')
+      uni.removeStorageSync('userId')
+      uni.removeStorageSync('nickname')
+      uni.removeStorageSync('avatar')
+      uni.reLaunch({ url: '/pages/login/login' })
+      return true
+    }
+    return false
+  }
+
+  const checkLogin = () => {
+    const t = token()
+    if (t === '' || t === null) {
+      isLogin.value = false
+      return false
+    }
+    isLogin.value = true
+    return true
+  }
+
+  const loadUserInfo = () => {
+    uni.request({
+      url: BASE_URL + '/user/info',
+      method: 'GET', header: auth(),
+      success(r) {
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if (res['code'] != 200) return
+        const u = res['data'] as UTSJSONObject
+        userInfo.value = {
+          id: (u['id'] ?? 0) as number,
+          nickname: (u['nickname'] ?? '') as string,
+          avatar: (u['avatar'] ?? '') as string,
+          signature: (u['signature'] ?? '') as string
+        } as UserInfo
+      }
+    })
+  }
+
+  const loadStats = () => {
+    uni.request({
+      url: BASE_URL + '/checkin/my-stats',
+      method: 'GET', header: auth(),
+      success(r) {
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if (res['code'] != 200) return
+        const s = res['data'] as UTSJSONObject
+        stats.value = {
+          checkinCount: (s['checkinCount'] ?? 0) as number,
+          cityCount: (s['cityCount'] ?? 0) as number,
+          likeCount: (s['likeCount'] ?? 0) as number,
+          commentCount: (s['commentCount'] ?? 0) as number
+        } as Stats
+      }
+    })
+  }
+
+  const loadMyList = (reset : boolean) => {
+    if (loading.value) return
+    if (!reset && !hasMore.value) return
+    loading.value = true
+    if (reset) { page.value = 1; myList.value = [] }
+
+    uni.request({
+      url: BASE_URL + '/checkin/my?page=' + page.value + '&pageSize=12',
+      method: 'GET', header: auth(),
+      success(r) {
+        loading.value = false
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if (res['code'] != 200) return
+        const data = res['data'] as UTSJSONObject
+        const list = data['records'] as UTSJSONArray
+        const arr : CheckinCard[] = []
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i] as UTSJSONObject
+          arr.push({
+            id: c['id'] as number,
+            title: c['title'] as string,
+            coverImage: (c['coverImage'] ?? '/static/logo.png') as string,
+            likeCount: (c['likeCount'] ?? 0) as number,
+            commentCount: (c['commentCount'] ?? 0) as number
+          } as CheckinCard)
+        }
+        if (reset) myList.value = arr
+        else {
+          const merged : CheckinCard[] = []
+          for (let i = 0; i < myList.value.length; i++) merged.push(myList.value[i])
+          for (let i = 0; i < arr.length; i++) merged.push(arr[i])
+          myList.value = merged
+        }
+        hasMore.value = (data['hasMore'] ?? false) as boolean
+        if (hasMore.value) page.value = page.value + 1
+      },
+      fail() { loading.value = false }
+    })
+  }
+
+  const loadMore = () => {
+    if (activeTab.value === 'mine') loadMyList(false)
+  }
+
+  const loadLikedList = (reset : boolean) => {
+    if (likedLoading.value) return
+    if (!reset && !likedHasMore.value) return
+    likedLoading.value = true
+    if (reset) { likedPage.value = 1; likedList.value = []; likedHasMore.value = true }
+
+    uni.request({
+      url: BASE_URL + '/like/my-liked?page=' + likedPage.value,
+      method: 'GET', header: auth(),
+      success(r) {
+        likedLoading.value = false
+        const res = r.data as UTSJSONObject
+        if ((res['code'] as number) !== 200) return
+        const data = res['data'] as UTSJSONArray
+        const arr : CheckinCard[] = []
+        for (let i = 0; i < data.length; i++) {
+          const c = data[i] as UTSJSONObject
+          arr.push({
+            id:           (c['id'] ?? 0) as number,
+            title:        (c['title'] ?? '') as string,
+            coverImage:   (c['coverImage'] ?? '') as string,
+            likeCount:    (c['likeCount'] ?? 0) as number,
+            commentCount: (c['commentCount'] ?? 0) as number
+          } as CheckinCard)
+        }
+        if (reset) likedList.value = arr
+        else {
+          const merged : CheckinCard[] = []
+          for (let i = 0; i < likedList.value.length; i++) merged.push(likedList.value[i])
+          for (let i = 0; i < arr.length; i++) merged.push(arr[i])
+          likedList.value = merged
+        }
+        likedHasMore.value = arr.length >= 12
+        if (likedHasMore.value) likedPage.value = likedPage.value + 1
+      },
+      fail() { likedLoading.value = false }
+    })
+  }
+
+  const loadFavList = (reset : boolean) => {
+    if (favLoading.value) return
+    if (!reset && !favHasMore.value) return
+    favLoading.value = true
+    if (reset) { favPage.value = 1; favList.value = []; favHasMore.value = true }
+
+    uni.request({
+      url: BASE_URL + '/favorite/my?page=' + favPage.value,
+      method: 'GET', header: auth(),
+      success(r) {
+        favLoading.value = false
+        const res = r.data as UTSJSONObject
+        if ((res['code'] as number) !== 200) return
+        const data = res['data'] as UTSJSONArray
+        const arr : CheckinCard[] = []
+        for (let i = 0; i < data.length; i++) {
+          const c = data[i] as UTSJSONObject
+          arr.push({
+            id:           (c['id'] ?? 0) as number,
+            title:        (c['title'] ?? '') as string,
+            coverImage:   (c['coverImage'] ?? '') as string,
+            likeCount:    (c['likeCount'] ?? 0) as number,
+            commentCount: (c['commentCount'] ?? 0) as number
+          } as CheckinCard)
+        }
+        if (reset) favList.value = arr
+        else {
+          const merged : CheckinCard[] = []
+          for (let i = 0; i < favList.value.length; i++) merged.push(favList.value[i])
+          for (let i = 0; i < arr.length; i++) merged.push(arr[i])
+          favList.value = merged
+        }
+        favHasMore.value = arr.length >= 12
+        if (favHasMore.value) favPage.value = favPage.value + 1
+      },
+      fail() { favLoading.value = false }
+    })
+  }
+
+  const switchTab = (t : string) => {
+    activeTab.value = t
+    if (t === 'mine')  loadMyList(true)
+    if (t === 'likes') loadLikedList(true)
+    if (t === 'favs')  loadFavList(true)
+  }
+
+  const onStatClick = (type : string) => {
+    if (type === 'checkin') {
+      // 跳到我的打卡 Tab
+      switchTab('mine')
+    } else if (type === 'city') {
+      uni.navigateTo({ url: '/pages/city-list/city-list' })
+    } else if (type === 'like') {
+      uni.navigateTo({ url: '/pages/likes-received/likes-received' })
+    } else if (type === 'comment') {
+      uni.navigateTo({ url: '/pages/comments-received/comments-received' })
+    }
+  }
+
+  const goLikesReceived = () => {
+    uni.navigateTo({ url: '/pages/likes-received/likes-received' })
+  }
+  const goEdit = () => { uni.navigateTo({ url: '/pages/profile-edit/profile-edit' }) }
+
+  // ★ 直接在主页选头像：选完 → 上传 → 保存
+  const onChooseAvatar = (e : UniChooseAvatarEvent) => {
+    const tempPath = e.detail.avatarUrl
+    uni.showLoading({ title: '上传头像...' })
+
+    uni.uploadFile({
+      url: BASE_URL + '/file/upload',
+      filePath: tempPath,
+      name: 'file',
+      header: { 'Authorization': 'Bearer ' + token() },
+      success(r : any) {
+        try {
+          const data = JSON.parse(r.data as string) as UTSJSONObject
+          if (data['code'] != 200) {
+            uni.hideLoading()
+            uni.showToast({ title: '上传失败', icon: 'none' })
+            return
+          }
+          const inner = data['data'] as UTSJSONObject
+          const url = inner['url'] as string
+
+          // 上传成功 → 调 /user/update 保存
+          uni.request({
+            url: BASE_URL + '/user/update',
+            method: 'PUT',
+            header: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token()
+            },
+            data: { avatar: url },
+            success(r2) {
+              uni.hideLoading()
+              const res = r2.data as UTSJSONObject
+              if (res['code'] == 200) {
+                userInfo.value.avatar = url
+                uni.setStorageSync('avatar', url)
+                uni.showToast({ title: '头像更新成功', icon: 'success' })
+              } else {
+                uni.showToast({ title: '保存失败', icon: 'none' })
+              }
+            },
+            fail() { uni.hideLoading() }
+          })
+        } catch (err) {
+          uni.hideLoading()
+          uni.showToast({ title: '响应解析失败', icon: 'none' })
+        }
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '上传失败', icon: 'none' })
+      }
+    })
+  }
+  // 微信一键登录（在我的页面直接触发，不跳转）
+  const doWxLogin = () => {
+    uni.showLoading({ title: '登录中...' })
+    uni.login({
+      provider: 'weixin',
+      success(res) {
+        uni.request({
+          url: BASE_URL + '/auth/wx-login',
+          method: 'POST',
+          data: { code: res.code },
+          header: { 'Content-Type': 'application/json' },
+          success(r) {
+            const resp = r.data as UTSJSONObject
+            const code = resp['code'] as number
+            if (code === 200 || code === 0) {
+              const data = resp['data'] as UTSJSONObject
+              const tk = data['token'] as string
+              uni.setStorageSync('token', tk)
+              uni.request({
+                url: BASE_URL + '/user/info',
+                method: 'GET',
+                header: { 'Authorization': 'Bearer ' + tk },
+                success(r2) {
+                  uni.hideLoading()
+                  const res2 = r2.data as UTSJSONObject
+                  if ((res2['code'] as number) === 200) {
+                    const u = res2['data'] as UTSJSONObject
+                    uni.setStorageSync('userId',   (u['id']        ?? 0)  as number)
+                    uni.setStorageSync('nickname', (u['nickname'] ?? '') as string)
+                    uni.setStorageSync('avatar',   (u['avatar']   ?? '') as string)
+                    // 直接更新页面状态，无需跳转
+                    isLogin.value = true
+                    userInfo.value = {
+                      id:        (u['id']        ?? 0)  as number,
+                      nickname:  (u['nickname'] ?? '') as string,
+                      avatar:    (u['avatar']   ?? '') as string,
+                      signature: (u['signature'] ?? '') as string
+                    } as UserInfo
+                    uni.showToast({ title: '登录成功 🎉', icon: 'success' })
+                    loadStats()
+                    loadMyList(true)
+                  }
+                },
+                fail() { uni.hideLoading() }
+              })
+            } else {
+              uni.hideLoading()
+              uni.showToast({ title: '登录失败，请重试', icon: 'none' })
+            }
+          },
+          fail() {
+            uni.hideLoading()
+            uni.showToast({ title: '网络错误', icon: 'none' })
+          }
+        })
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '微信授权失败', icon: 'none' })
+      }
+    })
+  }
+
+  const goDetail = (id : number) => {
+    uni.navigateTo({ url: '/pages/checkin-detail/checkin-detail?id=' + id })
+  }
+
+  onShow(() => {
+    if (!checkLogin()) return
+    loadUserInfo()
+    loadStats()
+    loadMyList(true)
+  })
+</script>
+
+<style lang="scss" scoped>
+  $theme-primary: #4A90E2;
+  $text-title: #1c1c1e;
+  $text-body: #48484A;
+  $text-muted: #8e8e93;
+  $bg-card: #fff;
+
+  .page { flex: 1; background-color: #f5f5f7; }
+
+  /* ============ 顶部 ============ */
+  .header {
+    padding: 12px 0 4px 0;
+    background-color: #F7FBFF;
+  }
+  .user-card {
+    margin: 0 16px;
+    padding: 16px;
+    background-color: #fff;
+    border-radius: 16px;
+    flex-direction: row;
+    align-items: center;
+    box-shadow: 0 4px 16px rgba(74, 144, 226, 0.10);
+  }
+  /* button 默认有内边距/边框，全部清掉，让它和 image 完全贴合 */
+  .avatar-btn {
+    width: 64px; height: 64px;
+    padding: 0; margin: 0;
+    border: none;
+    background: transparent;
+    border-radius: 32px;
+    overflow: visible;
+    position: relative;
+    line-height: 0;
+  }
+  .avatar-btn::after {
+    border: none;          /* 去掉小程序 button 默认外圈 */
+  }
+  .avatar {
+    width: 64px; height: 64px;
+    border-radius: 32px;
+    border: 3px solid #fff;
+    background-color: #eee;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+  }
+  /* 没头像时的右下 + 号提示 */
+  .avatar-add {
+    position: absolute;
+    right: -2px; bottom: -2px;
+    width: 22px; height: 22px;
+    border-radius: 11px;
+    background-color: #4A90E2;
+    border: 2px solid #fff;
+    justify-content: center; align-items: center;
+  }
+  .avatar-add-text {
+    color: #fff; font-size: 16px; font-weight: 600; line-height: 16px;
+  }
+  .user-meta {
+    flex: 1;
+    margin-left: 14px;
+    justify-content: center;
+  }
+  .nickname {
+    font-size: 18px; font-weight: 700; color: $text-title;
+    margin-bottom: 4px;
+  }
+  .signature {
+    font-size: 12px; color: $text-muted;
+    overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;
+  }
+  .user-id { font-size: 11px; color: $text-muted; margin-top: 4px; }
+
+  .edit-btn {
+    padding: 6px 12px;
+    border-radius: 99px;
+    background-color: rgba(74, 144, 226, 0.1);
+  }
+  .edit-text { font-size: 12px; color: $theme-primary; font-weight: 600; }
+
+  /* ============ 4 项统计 ============ */
+  .stats {
+    flex-direction: row;
+    margin: 14px 16px 0 16px;
+    background-color: #fff;
+    border-radius: 16px;
+    padding: 16px 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  }
+  .stat-cell {
+    flex: 1; align-items: center;
+    padding: 4px 0;
+    border-radius: 10px;
+    /* 点击反馈 */
+    &:active { opacity: 0.6; background-color: rgba(74, 144, 226, 0.06); }
+  }
+  .stat-num { font-size: 18px; font-weight: 700; color: $text-title; }
+  .stat-label { font-size: 11px; color: $text-muted; margin-top: 4px; }
+
+  /* ============ 四个入口 ============ */
+  .entry-row {
+    flex-direction: row;
+    overflow: hidden;
+    background-color: #fff;
+    margin: 12px 16px 0 16px;
+    padding: 16px 0;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  }
+  .entry-cell { flex: 1; align-items: center; overflow: hidden; }
+  .entry-emoji { font-size: 22px; line-height: 24px; }
+  .entry-label { font-size: 11px; color: $text-body; margin-top: 4px; }
+
+  /* ============ Tab ============ */
+  .tabs {
+    flex-direction: row;
+    margin: 14px 16px 4px 16px;
+    background-color: #fff;
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .tab {
+    flex: 1; align-items: center;
+    padding: 10px 0;
+    border-radius: 10px;
+  }
+  .tab.active { background-color: rgba(74, 144, 226, 0.08); }
+  .tab-text { font-size: 13px; color: $text-body; }
+  .tab.active .tab-text { color: $theme-primary; font-weight: 700; }
+  .tab-underline {
+    width: 16px; height: 3px; border-radius: 2px;
+    background-color: $theme-primary;
+    margin-top: 4px;
+  }
+
+  /* ============ Grid（小红书 3 列） ============ */
+  .grid {
+    flex-direction: row; flex-wrap: wrap;
+    padding: 12px 12px 0 12px;
+  }
+  .grid-cell {
+    width: 33.33%;
+    aspect-ratio: 1;
+    padding: 4px;
+    position: relative;
+  }
+  .grid-img {
+    width: 100%; height: 100%;
+    border-radius: 10px;
+    background-color: #eee;
+  }
+  .grid-mask {
+    position: absolute;
+    left: 4px; right: 4px; bottom: 4px;
+    height: 50%;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+    background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.65) 100%);
+  }
+  .grid-info {
+    position: absolute;
+    left: 10px; right: 10px; bottom: 10px;
+  }
+  .grid-title {
+    font-size: 11px; font-weight: 600; color: #fff;
+    overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;
+  }
+  .grid-meta {
+    flex-direction: row;
+    margin-top: 2px;
+  }
+  .grid-likes, .grid-comments {
+    font-size: 9px; color: rgba(255,255,255,0.9);
+    margin-right: 8px;
+  }
+
+  /* ============ Empty ============ */
+  .empty {
+    padding: 60px 20px;
+    align-items: center;
+  }
+  .empty-emoji { font-size: 40px; margin-bottom: 12px; }
+  .empty-text { font-size: 13px; color: $text-muted; }
+
+  /* ============ 未登录 ============ */
+  .login-tip {
+    padding: 60px 30px;
+    align-items: center;
+  }
+  .login-tip-emoji { font-size: 42px; margin-bottom: 14px; opacity: 0.5; }
+  .login-text { font-size: 14px; color: $text-muted; margin-bottom: 28px; text-align: center; }
+  .login-btn-outline {
+    width: 200px; height: 46px;
+    border-radius: 23px;
+    border: 1.5px solid $theme-primary;
+    align-items: center; justify-content: center;
+  }
+  .login-btn-outline:active { opacity: 0.6; }
+  .login-btn-text { font-size: 15px; font-weight: 600; color: $theme-primary; letter-spacing: 1px; }
+
+  .bottom-spacer { height: 80px; }
+</style>

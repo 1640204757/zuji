@@ -1,0 +1,523 @@
+<template>
+  <view class="page">
+    <scroll-view class="scroll" scroll-y="true">
+      <!-- ============ 头部：居中头像 ============ -->
+      <view class="header">
+        <button class="avatar-uploader"
+                open-type="chooseAvatar"
+                @chooseavatar="onChooseAvatar">
+          <image v-if="form.avatar !== ''"
+                 class="avatar-img"
+                 :src="form.avatar"
+                 mode="aspectFill" />
+          <view v-else class="avatar-placeholder">
+            <text class="avatar-plus">＋</text>
+          </view>
+          <view class="avatar-edit-dot">
+            <text class="avatar-edit-icon">✎</text>
+          </view>
+        </button>
+        <text class="header-hint">点击修改你的头像</text>
+      </view>
+
+      <!-- ============ 分组卡 1：基本信息 ============ -->
+      <text class="section-label">基本信息</text>
+      <view class="card">
+        <!-- 昵称 -->
+        <view class="cell">
+          <text class="cell-label">昵称</text>
+          <view class="field-box">
+            <input class="field-input"
+                   type="nickname"
+                   v-model="form.nickname"
+                   placeholder="点击使用微信昵称"
+                   placeholder-class="cell-placeholder"
+                   maxlength="20" />
+          </view>
+        </view>
+        <view class="cell-divider"></view>
+
+        <!-- 性别（picker 下拉） -->
+        <view class="cell">
+          <text class="cell-label">性别</text>
+          <picker class="field-picker"
+                  :range="genderOptions"
+                  :value="form.gender"
+                  @change="onGenderChange">
+            <view class="field-box field-box-row">
+              <text class="field-text">{{ genderOptions[form.gender] }}</text>
+              <text class="field-arrow">⌄</text>
+            </view>
+          </picker>
+        </view>
+        <view class="cell-divider"></view>
+
+        <!-- 手机号 -->
+        <view class="cell">
+          <text class="cell-label">手机号</text>
+          <view class="phone-field-col">
+            <!-- 已达上限：只读展示 -->
+            <view v-if="form.phoneChangeCount >= 2" class="field-box field-box-locked">
+              <text class="field-text-locked">{{ form.phone !== '' ? form.phone : '未绑定' }}</text>
+              <text class="locked-badge">已锁定</text>
+            </view>
+            <!-- 未达上限：可输入 -->
+            <view v-else class="field-box">
+              <input class="field-input"
+                     type="number"
+                     v-model="form.phone"
+                     placeholder="填写后可用于身份核验"
+                     placeholder-class="cell-placeholder"
+                     maxlength="11" />
+            </view>
+            <!-- 剩余次数提示 -->
+            <text class="phone-count-hint" :class="form.phoneChangeCount >= 2 ? 'hint-locked' : ''">
+              {{ form.phoneChangeCount >= 2 ? '手机号已达修改上限' : '还可修改 ' + (2 - form.phoneChangeCount).toString() + ' 次' }}
+            </text>
+          </view>
+        </view>
+      </view>
+
+      <!-- ============ 分组卡 2：个人简介 ============ -->
+      <text class="section-label">个人简介</text>
+      <view class="card">
+        <view class="bio-wrap">
+          <view class="bio-head">
+            <text class="cell-label">个性签名</text>
+            <text class="cell-counter">{{ form.signature.length }} / 100</text>
+          </view>
+          <view class="textarea-box">
+            <textarea class="textarea"
+                      v-model="form.signature"
+                      placeholder="一句话介绍自己..."
+                      placeholder-class="cell-placeholder"
+                      maxlength="100" />
+          </view>
+        </view>
+      </view>
+
+      <!-- 底部预留空间给吸底按钮 -->
+      <view class="scroll-bottom-spacer"></view>
+    </scroll-view>
+
+    <!-- ============ 吸底保存按钮 ============ -->
+    <view class="save-fixed">
+      <view class="save-fixed-mask"></view>
+      <button class="save-btn" @click="handleSave">
+        <text class="save-text">保存修改</text>
+      </button>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type ProfileForm = {
+    nickname: string,
+    avatar: string,
+    signature: string,
+    gender: number,
+    phone: string,
+    phoneChangeCount: number
+  }
+  const form = ref<ProfileForm>({
+    nickname: '', avatar: '', signature: '', gender: 0, phone: '', phoneChangeCount: 0
+  } as ProfileForm)
+
+  // 0=保密 1=男 2=女；下标和 gender 数值一致，与后端保持兼容
+  const genderOptions = ['保密', '男', '女']
+
+  const onGenderChange = (e : UniPickerChangeEvent) => {
+    form.value.gender = parseInt(e.detail.value.toString())
+  }
+
+  const token = () : string => uni.getStorageSync('token') as string
+
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    const code = res['code'] as number
+    if (code === 401) {
+      uni.removeStorageSync('token')
+      uni.removeStorageSync('userId')
+      uni.removeStorageSync('nickname')
+      uni.removeStorageSync('avatar')
+      uni.reLaunch({ url: '/pages/login/login' })
+      return true
+    }
+    return false
+  }
+
+  onLoad(() => {
+    uni.request({
+      url: BASE_URL + '/user/info',
+      method: 'GET',
+      header: { 'Authorization': 'Bearer ' + token() },
+      success(r) {
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if (res['code'] != 200) return
+        const u = res['data'] as UTSJSONObject
+        form.value.nickname         = (u['nickname']         ?? '') as string
+        form.value.avatar           = (u['avatar']           ?? '') as string
+        form.value.signature        = (u['signature']        ?? '') as string
+        form.value.gender           = (u['gender']           ?? 0)  as number
+        form.value.phone            = (u['phone']            ?? '') as string
+        form.value.phoneChangeCount = (u['phoneChangeCount'] ?? 0)  as number
+      }
+    })
+  })
+
+  const onChooseAvatar = (e : UniChooseAvatarEvent) => {
+    const tempPath = e.detail.avatarUrl
+    uni.showLoading({ title: '上传头像...' })
+    uni.uploadFile({
+      url: BASE_URL + '/file/upload',
+      filePath: tempPath,
+      name: 'file',
+      header: { 'Authorization': 'Bearer ' + token() },
+      success(r : any) {
+        uni.hideLoading()
+        try {
+          const data = JSON.parse(r.data as string) as UTSJSONObject
+          if (data['code'] == 200) {
+            const inner = data['data'] as UTSJSONObject
+            form.value.avatar = inner['url'] as string
+          } else {
+            uni.showToast({ title: '上传失败', icon: 'none' })
+          }
+        } catch (err) {
+          uni.showToast({ title: '响应解析失败', icon: 'none' })
+        }
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '上传失败', icon: 'none' })
+      }
+    })
+  }
+
+  // 校验手机号格式（11位，1开头，第二位3-9）
+  const isValidPhone = (p : string) : boolean => {
+    if (p === '') return true   // 不填则不修改，跳过验证
+    if (p.length !== 11) return false
+    if (p[0] !== '1') return false
+    const second = p[1]
+    if (second < '3' || second > '9') return false
+    for (let i = 2; i < 11; i++) {
+      const c = p[i]
+      if (c < '0' || c > '9') return false
+    }
+    return true
+  }
+
+  const handleSave = () => {
+    if (form.value.nickname.trim() === '') {
+      uni.showToast({ title: '昵称不能为空', icon: 'error' })
+      return
+    }
+    const phoneVal = form.value.phone.trim()
+    if (!isValidPhone(phoneVal)) {
+      uni.showToast({ title: '手机号格式不正确', icon: 'none' })
+      return
+    }
+    uni.showLoading({ title: '保存中...' })
+    uni.request({
+      url: BASE_URL + '/user/update',
+      method: 'PUT',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token()
+      },
+      data: {
+        nickname:  form.value.nickname,
+        avatar:    form.value.avatar,
+        signature: form.value.signature,
+        gender:    form.value.gender,
+        phone:     phoneVal
+      },
+      success(r) {
+        uni.hideLoading()
+        const res = r.data as UTSJSONObject
+        if (handleUnauth(res)) return
+        if (res['code'] == 200) {
+          uni.setStorageSync('nickname', form.value.nickname)
+          uni.setStorageSync('avatar',   form.value.avatar)
+          if (phoneVal !== '') uni.setStorageSync('phone', phoneVal)
+          uni.showToast({ title: '保存成功', icon: 'success' })
+          setTimeout(() => { uni.navigateBack() }, 800)
+        } else {
+          uni.showModal({
+            title: '保存失败',
+            content: (res['message'] ?? '未知错误') as string,
+            showCancel: false
+          })
+        }
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '网络错误', icon: 'error' })
+      }
+    })
+  }
+</script>
+
+<style lang="scss" scoped>
+  /* ===== 淡蓝主题 ===== */
+  $primary:        #4A90E2;
+  $primary-2:      #6BAFFF;
+  $primary-bg:     #EEF6FF;
+  $primary-bg-2:   #F7FBFF;
+  $border:         #E8EEF5;
+  $text-title:     #1C2A3A;
+  $text-body:      #3B5068;
+  $text-muted:     #8FA3BA;
+  $text-placeholder: #B6C5D6;
+
+  .page {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background-color: $primary-bg-2;
+  }
+  .scroll {
+    height: 100vh;
+  }
+
+  /* ============ 头部：居中头像 ============ */
+  .header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 0 22px 0;
+    background: linear-gradient(180deg, $primary-bg 0%, $primary-bg-2 100%);
+  }
+
+  .avatar-uploader {
+    width: 72px; height: 72px;
+    padding: 0; margin: 0;
+    border: none;
+    background: transparent;
+    border-radius: 36px;
+    position: relative;
+    overflow: visible;
+    line-height: 0;
+  }
+  .avatar-uploader::after { border: none; }
+
+  .avatar-img {
+    width: 72px; height: 72px;
+    border-radius: 36px;
+    border: 2px solid #fff;
+    box-shadow: 0 6px 16px rgba(74, 144, 226, 0.22);
+  }
+  .avatar-placeholder {
+    width: 72px; height: 72px;
+    border-radius: 36px;
+    background-color: #fff;
+    border: 2px dashed $primary-2;
+    display: flex;
+    justify-content: center; align-items: center;
+    box-shadow: 0 4px 14px rgba(74, 144, 226, 0.15);
+  }
+  .avatar-plus {
+    font-size: 26px; color: $primary;
+    line-height: 26px; font-weight: 200;
+  }
+  .avatar-edit-dot {
+    position: absolute;
+    right: -2px; bottom: -2px;
+    width: 24px; height: 24px;
+    border-radius: 12px;
+    background-color: $primary;
+    border: 2px solid #fff;
+    display: flex;
+    justify-content: center; align-items: center;
+    box-shadow: 0 3px 10px rgba(74, 144, 226, 0.4);
+  }
+  .avatar-edit-icon {
+    color: #fff; font-size: 11px; line-height: 11px;
+  }
+  .header-hint {
+    margin-top: 12px;
+    font-size: 12px;
+    color: $text-muted;
+    letter-spacing: 0.4px;
+  }
+
+  /* ============ 分组卡 ============ */
+  .section-label {
+    font-size: 12px;
+    color: $text-muted;
+    letter-spacing: 0.5px;
+    padding: 22px 24px 10px 24px;
+    font-weight: 500;
+  }
+
+  .card {
+    margin: 0 16px;
+    background-color: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 6px 20px rgba(74, 144, 226, 0.06);
+  }
+
+  .cell {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 16px 18px;
+    min-height: 56px;
+  }
+  .cell-divider {
+    height: 1px;
+    background-color: $border;
+    margin: 0 18px;
+  }
+
+  .cell-label {
+    width: 64px;
+    font-size: 14px;
+    color: $text-title;
+    font-weight: 500;
+  }
+  .cell-placeholder {
+    color: $text-placeholder !important;
+    font-size: 14px;
+  }
+  .cell-counter {
+    font-size: 11px;
+    color: $text-muted;
+  }
+
+  /* 输入框/选择框统一样式 */
+  .field-box {
+    flex: 1;
+    height: 36px;
+    background-color: $primary-bg-2;
+    border-radius: 8px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+  }
+  .field-box-row {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .field-input {
+    flex: 1;
+    height: 36px;
+    font-size: 14px;
+    color: $text-title;
+    text-align: left;
+  }
+  .field-picker {
+    flex: 1;
+  }
+  .field-text {
+    font-size: 14px;
+    color: $text-title;
+  }
+  .field-arrow {
+    font-size: 16px;
+    color: $text-muted;
+    line-height: 16px;
+  }
+
+  /* ── 手机号字段 ── */
+  .phone-field-col {
+    flex: 1;
+    flex-direction: column;
+  }
+  .field-box-locked {
+    background-color: #F3F3F3;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .field-text-locked {
+    font-size: 14px;
+    color: $text-muted;
+  }
+  .locked-badge {
+    font-size: 10px;
+    color: #fff;
+    background-color: #BDBDBD;
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .phone-count-hint {
+    font-size: 11px;
+    color: $primary;
+    margin-top: 4px;
+    padding-left: 2px;
+  }
+  .hint-locked {
+    color: #BDBDBD;
+  }
+
+  /* 个人简介 */
+  .bio-wrap {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 18px;
+  }
+  .bio-head {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .textarea-box {
+    background-color: $primary-bg-2;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .textarea {
+    width: 100%;
+    height: 80px;
+    font-size: 14px;
+    color: $text-title;
+    line-height: 22px;
+  }
+
+  /* ============ 吸底保存按钮 ============ */
+  .scroll-bottom-spacer {
+    height: 120px;   /* 给底部按钮腾位置 */
+  }
+  .save-fixed {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    padding: 14px 16px;
+    /* iPhone 全面屏安全区 */
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    z-index: 100;
+  }
+  /* 渐变蒙层，让按钮看着"浮"在内容之上 */
+  .save-fixed-mask {
+    position: absolute;
+    top: -24px; left: 0; right: 0; height: 24px;
+    background: linear-gradient(180deg, rgba(247, 251, 255, 0) 0%, $primary-bg-2 100%);
+    pointer-events: none;
+  }
+  .save-btn {
+    height: 50px;
+    border-radius: 25px;
+    background: linear-gradient(135deg, $primary 0%, $primary-2 100%);
+    justify-content: center; align-items: center;
+    box-shadow: 0 10px 24px rgba(74, 144, 226, 0.4),
+                0 2px 6px rgba(74, 144, 226, 0.2);
+    border: none;
+    padding: 0;
+    margin: 0;
+  }
+  .save-btn::after { border: none; }
+  .save-text {
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+</style>

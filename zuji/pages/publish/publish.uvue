@@ -1,0 +1,475 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <!-- 顶部图片选择区 -->
+    <view class="img-section">
+      <view class="img-grid">
+        <view
+          class="img-item"
+          v-for="(img, i) in images"
+          :key="i">
+          <image class="img-thumb" :src="img" mode="aspectFill" />
+          <view class="img-remove" @click="removeImg(i)">
+            <text class="img-remove-x">×</text>
+          </view>
+          <view v-if="i === 0" class="img-cover-badge">
+            <text class="img-cover-text">封面</text>
+          </view>
+        </view>
+        <view v-if="images.length < 9" class="img-add" @click="pickImages">
+          <text class="img-add-plus">+</text>
+          <text class="img-add-text">添加图片</text>
+        </view>
+      </view>
+      <text class="img-tip">第 1 张为封面（最多 9 张）</text>
+    </view>
+
+    <!-- 标题 -->
+    <view class="form-item">
+      <text class="form-label">标题</text>
+      <input
+        class="form-input"
+        v-model="form.title"
+        placeholder="给这次打卡起个名字..."
+        maxlength="50" />
+    </view>
+
+    <!-- 文案 -->
+    <view class="form-item">
+      <text class="form-label">这一刻的感受</text>
+      <textarea
+        class="form-textarea"
+        v-model="form.content"
+        placeholder="说说你的故事..."
+        maxlength="500" />
+      <text class="form-counter">{{ form.content.length }}/500</text>
+    </view>
+
+    <!-- 类型 -->
+    <view class="form-item">
+      <text class="form-label">类型</text>
+      <view class="type-row">
+        <view
+          class="type-chip"
+          v-for="(t, i) in types"
+          :key="i"
+          :class="{ active: form.type === t.value }"
+          @click="form.type = t.value">
+          <text class="type-emoji">{{ t.emoji }}</text>
+          <text class="type-text">{{ t.label }}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 评分 -->
+    <view class="form-item">
+      <text class="form-label">评分</text>
+      <view class="star-row">
+        <text
+          class="star"
+          v-for="i in 5"
+          :key="i"
+          :class="{ active: i <= form.score }"
+          @click="form.score = i">★</text>
+        <text class="star-num">{{ form.score }}.0</text>
+      </view>
+    </view>
+
+    <!-- 位置 -->
+    <view class="form-item" @click="pickLocation">
+      <text class="form-label">位置</text>
+      <view class="loc-row">
+        <text class="loc-emoji">📍</text>
+        <text class="loc-name" v-if="form.locationName !== ''">{{ form.locationName }}</text>
+        <text class="loc-name loc-placeholder" v-else>点击选择位置</text>
+        <text class="loc-arrow">›</text>
+      </view>
+      <text v-if="form.address !== ''" class="loc-addr">{{ form.address }}</text>
+    </view>
+
+    <!-- 发布按钮 -->
+    <button class="submit-btn" type="primary" @click="submit" :loading="submitting">
+      {{ submitting ? '发布中...' : '✦ 发布打卡' }}
+    </button>
+
+    <view class="bottom-spacer"></view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type TypeOption = { value: string, label: string, emoji: string }
+  type PublishForm = {
+    title: string,
+    content: string,
+    type: string,
+    score: number,
+    latitude: number,
+    longitude: number,
+    locationName: string,
+    address: string,
+    city: string,
+    province: string,
+    district: string
+  }
+
+  const types : TypeOption[] = [
+    { value: 'SCENIC',   label: '景点', emoji: '🏞' } as TypeOption,
+    { value: 'FOOD',     label: '美食', emoji: '🍜' } as TypeOption,
+    { value: 'HOTEL',    label: '住宿', emoji: '🏨' } as TypeOption,
+    { value: 'ACTIVITY', label: '玩乐', emoji: '🎯' } as TypeOption,
+    { value: 'OTHER',    label: '其他', emoji: '✨' } as TypeOption
+  ]
+
+  const images = ref<string[]>([])
+  const submitting = ref(false)
+  const form = ref<PublishForm>({
+    title: '',
+    content: '',
+    type: 'OTHER',
+    score: 5,
+    latitude: 0,
+    longitude: 0,
+    locationName: '',
+    address: '',
+    city: '',
+    province: '',
+    district: ''
+  } as PublishForm)
+
+  const token = () : string => uni.getStorageSync('token') as string
+
+  const handleUnauth = (res : UTSJSONObject) : boolean => {
+    const code = res['code'] as number
+    if (code === 401) {
+      uni.removeStorageSync('token')
+      uni.removeStorageSync('userId')
+      uni.removeStorageSync('nickname')
+      uni.removeStorageSync('avatar')
+      uni.reLaunch({ url: '/pages/login/login' })
+      return true
+    }
+    return false
+  }
+
+  // ============ 选图（多选） ============
+  const pickImages = () => {
+    const remain = 9 - images.value.length
+    uni.chooseImage({
+      count: remain,
+      sizeType: ['compressed'],
+      sourceType: ['album', 'camera'],
+      success(res : any) {
+        const paths : string[] = res.tempFilePaths as string[]
+        for (let i = 0; i < paths.length; i++) {
+          // 暂存本地 path，提交前会一次性上传
+          images.value.push(paths[i])
+        }
+      }
+    })
+  }
+  const removeImg = (i : number) => {
+    images.value.splice(i, 1)
+  }
+
+  // ============ 选位置（微信原生地图选点） ============
+  const pickLocation = () => {
+    uni.chooseLocation({
+      success(loc : any) {
+        console.log('【选位置】', loc)
+        form.value.latitude = loc.latitude as number
+        form.value.longitude = loc.longitude as number
+        form.value.locationName = (loc.name ?? '') as string
+        form.value.address = (loc.address ?? '') as string
+      },
+      fail(err : any) {
+        const msg = (err.errMsg ?? '') as string
+        console.warn('chooseLocation 失败:', msg)
+        if (msg.indexOf('auth deny') >= 0 || msg.indexOf('auth denied') >= 0) {
+          uni.showModal({
+            title: '需要位置权限', content: '请在设置中打开位置信息',
+            confirmText: '去设置',
+            success(r) { if (r.confirm) uni.openSetting({}) }
+          })
+        } else if (msg.indexOf('cancel') >= 0) {
+          // 用户取消，无视
+        } else {
+          // 降级：直接拿当前 GPS 坐标，让用户手填地名
+          uni.getLocation({
+            type: 'gcj02',
+            success(g) {
+              form.value.latitude = g.latitude
+              form.value.longitude = g.longitude
+              uni.showModal({
+                title: '当前位置已记录',
+                content: '已用当前 GPS 定位\n请手动在"标题"里写明地点名',
+                showCancel: false
+              })
+            },
+            fail() {
+              uni.showToast({ title: '定位失败：' + msg, icon: 'none' })
+            }
+          })
+        }
+      }
+    })
+  }
+
+  // ============ 单张图片上传 → 返回 URL ============
+  const uploadOne = (localPath : string) : Promise<string> => {
+    return new Promise<string>((resolve, reject) => {
+      uni.uploadFile({
+        url: BASE_URL + '/file/upload',
+        filePath: localPath,
+        name: 'file',
+        header: { 'Authorization': 'Bearer ' + token() },
+        success(r : any) {
+          try {
+            const data = JSON.parse(r.data as string) as UTSJSONObject
+            if (data['code'] == 200) {
+              const inner = data['data'] as UTSJSONObject
+              resolve(inner['url'] as string)
+            } else {
+              reject((data['message'] ?? '上传失败') as string)
+            }
+          } catch (e) {
+            reject('响应解析失败')
+          }
+        },
+        fail(err : any) {
+          reject((err.errMsg ?? '上传失败') as string)
+        }
+      })
+    })
+  }
+
+  // ============ 提交 ============
+  const submit = async () => {
+    if (form.value.title.trim() === '') {
+      uni.showToast({ title: '请输入标题', icon: 'none' })
+      return
+    }
+    if (images.value.length === 0) {
+      uni.showToast({ title: '请至少选 1 张图', icon: 'none' })
+      return
+    }
+    if (form.value.latitude === 0 && form.value.longitude === 0) {
+      uni.showToast({ title: '请选择位置', icon: 'none' })
+      return
+    }
+
+    submitting.value = true
+    uni.showLoading({ title: '上传图片中...' })
+
+    try {
+      // 1. 串行上传所有图，第一张作为封面
+      const urls : string[] = []
+      for (let i = 0; i < images.value.length; i++) {
+        const url = await uploadOne(images.value[i])
+        urls.push(url)
+      }
+
+      uni.showLoading({ title: '提交中...' })
+
+      // 2. 发布
+      uni.request({
+        url: BASE_URL + '/checkin/publish',
+        method: 'POST',
+        header: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token()
+        },
+        data: {
+          title: form.value.title,
+          content: form.value.content,
+          locationName: form.value.locationName,
+          address: form.value.address,
+          city: form.value.city,
+          province: form.value.province,
+          district: form.value.district,
+          latitude: form.value.latitude,
+          longitude: form.value.longitude,
+          type: form.value.type,
+          score: form.value.score,
+          coverImage: urls[0]
+        },
+        success(r) {
+          uni.hideLoading()
+          submitting.value = false
+          const res = r.data as UTSJSONObject
+          if (handleUnauth(res)) return
+          if (res['code'] == 200) {
+            // ★ 通知地图页：发布后重置 currentCity 为"全部"，并把镜头飞到新坐标
+            uni.setStorageSync('pendingPublishLat', form.value.latitude)
+            uni.setStorageSync('pendingPublishLng', form.value.longitude)
+            uni.showToast({ title: '发布成功 🎉', icon: 'success' })
+            setTimeout(() => { uni.navigateBack() }, 1200)
+          } else {
+            uni.showModal({
+              title: '发布失败',
+              content: (res['message'] ?? '未知错误') as string,
+              showCancel: false
+            })
+          }
+        },
+        fail(err) {
+          uni.hideLoading()
+          submitting.value = false
+          uni.showToast({ title: '网络错误', icon: 'none' })
+        }
+      })
+    } catch (e) {
+      uni.hideLoading()
+      submitting.value = false
+      uni.showToast({ title: '上传失败：' + (e as string), icon: 'none' })
+    }
+  }
+</script>
+
+<style lang="scss" scoped>
+  .page {
+    flex: 1;
+    background-color: #f5f5f7;
+    padding: 16px;
+  }
+
+  /* 图片选择 */
+  .img-section {
+    background-color: #fff;
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .img-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .img-item, .img-add {
+    width: 100px;
+    height: 100px;
+    border-radius: 10px;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .img-thumb {
+    width: 100px; height: 100px;
+    background-color: #f0f0f0;
+  }
+  .img-remove {
+    position: absolute; top: 4px; right: 4px;
+    width: 22px; height: 22px; border-radius: 11px;
+    background-color: rgba(0, 0, 0, 0.55);
+    justify-content: center; align-items: center;
+  }
+  .img-remove-x { color: #fff; font-size: 14px; line-height: 14px; }
+  .img-cover-badge {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background-color: rgba(74, 144, 226, 0.85);
+    height: 18px;
+    justify-content: center; align-items: center;
+  }
+  .img-cover-text { color: #fff; font-size: 10px; font-weight: 600; }
+
+  .img-add {
+    background-color: #f0f0f2;
+    justify-content: center; align-items: center;
+    border: 1px dashed #c7c7cc;
+  }
+  .img-add-plus { font-size: 28px; color: #8e8e93; line-height: 28px; }
+  .img-add-text { font-size: 11px; color: #8e8e93; margin-top: 4px; }
+  .img-tip { font-size: 11px; color: #8e8e93; margin-top: 8px; }
+
+  /* 表单项 */
+  .form-item {
+    background-color: #fff;
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .form-label {
+    font-size: 13px;
+    color: #8e8e93;
+    margin-bottom: 8px;
+  }
+  .form-input {
+    width: 100%;
+    height: 32px;
+    font-size: 16px;
+    color: #1c1c1e;
+  }
+  .form-textarea {
+    width: 100%;
+    height: 90px;
+    font-size: 15px;
+    color: #1c1c1e;
+  }
+  .form-counter {
+    font-size: 11px;
+    color: #c7c7cc;
+    text-align: right;
+    margin-top: 4px;
+  }
+
+  /* 类型 chip */
+  .type-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .type-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: 99px;
+    background-color: #f0f0f2;
+    margin-right: 8px;
+    margin-bottom: 8px;
+  }
+  .type-chip.active {
+    background-color: rgba(74, 144, 226, 0.12);
+  }
+  .type-emoji { font-size: 14px; margin-right: 4px; }
+  .type-text { font-size: 13px; color: #48484A; }
+  .type-chip.active .type-text { color: #4A90E2; font-weight: 600; }
+
+  /* 评分 */
+  .star-row { flex-direction: row; align-items: center; margin-top: 6px; }
+  .star {
+    font-size: 28px;
+    color: #e5e5ea;
+    margin-right: 6px;
+  }
+  .star.active { color: #FFB800; }
+  .star-num { font-size: 13px; color: #8e8e93; margin-left: 8px; }
+
+  /* 位置 */
+  .loc-row { flex-direction: row; align-items: center; margin-top: 6px; }
+  .loc-emoji { font-size: 16px; margin-right: 8px; }
+  .loc-name {
+    flex: 1;
+    font-size: 15px; color: #1c1c1e;
+  }
+  .loc-placeholder { color: #8e8e93; }
+  .loc-arrow { font-size: 16px; color: #c7c7cc; }
+  .loc-addr {
+    font-size: 12px; color: #8e8e93;
+    margin-top: 6px;
+  }
+
+  /* 提交按钮 */
+  .submit-btn {
+    width: 100%;
+    height: 50px; line-height: 50px;
+    border-radius: 25px;
+    background: linear-gradient(135deg, #4A90E2 0%, #6BAFFF 100%);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    margin-top: 8px;
+    box-shadow: 0 8px 20px rgba(74, 144, 226, 0.35);
+  }
+
+  .bottom-spacer { height: 40px; }
+</style>

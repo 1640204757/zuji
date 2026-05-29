@@ -1,0 +1,187 @@
+<template>
+  <view class="page">
+
+    <!-- 插图区：占屏幕上方约 58% -->
+    <view class="illus-wrap">
+      <image class="illus-img" src="/static/banner.jpg" mode="aspectFill" />
+      <!-- 底部渐变遮罩，让图片自然融入白色背景 -->
+      <view class="illus-fade"></view>
+    </view>
+
+    <!-- 文字区 -->
+    <view class="text-section">
+      <text class="main-title">欢迎所有人使用</text>
+      <text class="sub-title">Experience digital quietude.</text>
+    </view>
+
+    <!-- 按钮区：两行独立 -->
+    <view class="btn-col">
+      <view class="pill-btn" @click="goCheckin">
+        <text class="pill-icon">✔</text>
+        <text class="pill-text">打卡</text>
+      </view>
+      <view class="pill-btn pill-btn-second" @click="goReserve">
+        <text class="pill-icon">📅</text>
+        <text class="pill-text">预约</text>
+      </view>
+    </view>
+
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  const token = () : string => uni.getStorageSync('token') as string
+
+  // 欢迎页不做任何自动跳转，所有用户都可以看到并自由选择
+  onLoad(() => {})
+
+  // 打卡 → 首页
+  const goCheckin = () => {
+    uni.reLaunch({ url: '/pages/index/index' })
+  }
+
+  // 预约 → 预约页
+  const goReserve = () => {
+    uni.navigateTo({ url: '/pages/reserve/reserve' })
+  }
+
+  // 微信一键登录（已有账号用户）
+  const doWxLogin = () => {
+    uni.showLoading({ title: '登录中...' })
+    uni.login({
+      provider: 'weixin',
+      success(res) {
+        uni.request({
+          url: BASE_URL + '/auth/wx-login',
+          method: 'POST',
+          data: { code: res.code },
+          header: { 'Content-Type': 'application/json' },
+          success(r) {
+            const resp = r.data as UTSJSONObject
+            const code = resp['code'] as number
+            if (code === 200 || code === 0) {
+              const data = resp['data'] as UTSJSONObject
+              const tk = data['token'] as string
+              uni.setStorageSync('token', tk)
+              // 拉取用户信息
+              uni.request({
+                url: BASE_URL + '/user/info',
+                method: 'GET',
+                header: { 'Authorization': 'Bearer ' + tk },
+                success(r2) {
+                  uni.hideLoading()
+                  const res2 = r2.data as UTSJSONObject
+                  if ((res2['code'] as number) === 200) {
+                    const u = res2['data'] as UTSJSONObject
+                    uni.setStorageSync('userId',   (u['id']        ?? 0)  as number)
+                    uni.setStorageSync('nickname', (u['nickname'] ?? '') as string)
+                    uni.setStorageSync('avatar',   (u['avatar']   ?? '') as string)
+                    uni.setStorageSync('isAdmin',  (u['isAdmin']  ?? 0)  as number)
+                    uni.setStorageSync('phone',    (u['phone']    ?? '') as string)
+                    uni.showToast({ title: '登录成功', icon: 'success', duration: 1200 })
+                    setTimeout(() => { uni.reLaunch({ url: '/pages/index/index' }) }, 1200)
+                  }
+                },
+                fail() { uni.hideLoading() }
+              })
+            } else {
+              uni.hideLoading()
+              uni.showToast({ title: '登录失败，请重试', icon: 'none' })
+            }
+          },
+          fail() {
+            uni.hideLoading()
+            uni.showToast({ title: '网络错误', icon: 'none' })
+          }
+        })
+      },
+      fail() {
+        uni.hideLoading()
+        uni.showToast({ title: '微信授权失败', icon: 'none' })
+      }
+    })
+  }
+</script>
+
+<style lang="scss" scoped>
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #ffffff;
+    align-items: center;
+  }
+
+  /* ============ 插图区 ============ */
+  .illus-wrap {
+    width: 100%;
+    height: 58vh;
+    position: relative;
+    overflow: hidden;
+  }
+  .illus-img {
+    width: 100%;
+    height: 100%;
+  }
+  /* 底部白色渐变，让插图自然融入 */
+  .illus-fade {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 160px;
+    background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 100%);
+  }
+
+  /* ============ 文字区 ============ */
+  .text-section {
+    align-items: center;
+    padding: 0 32px;
+    margin-top: -20px;
+  }
+  .main-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: #1a1a1a;
+    letter-spacing: 2px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .sub-title {
+    font-size: 13px;
+    color: #9e9e9e;
+    letter-spacing: 0.5px;
+    text-align: center;
+  }
+
+  /* ============ 按钮区：两行独立 ============ */
+  .btn-col {
+    flex-direction: column;
+    align-items: center;
+    margin-top: 44px;
+    width: 100%;
+    padding: 0 48px;
+  }
+  .pill-btn {
+    width: 100%;
+    height: 54px;
+    border-radius: 27px;
+    border: 1.5px solid #1a1a1a;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    background-color: #ffffff;
+  }
+  .pill-btn:active { opacity: 0.55; }
+  .pill-btn-second { margin-top: 16px; }
+  .pill-icon {
+    font-size: 16px;
+    margin-right: 8px;
+    color: #1a1a1a;
+  }
+  .pill-text {
+    font-size: 17px;
+    font-weight: 600;
+    color: #1a1a1a;
+    letter-spacing: 4px;
+  }
+</style>

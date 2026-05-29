@@ -1,0 +1,256 @@
+<template>
+  <view class="page">
+
+    <!-- 自定义导航栏 -->
+    <view class="nav-bar" :style="'height:' + navH + 'px; padding-top:' + statusH + 'px;'">
+      <view class="nav-back" @click="goBack">
+        <text class="nav-back-glyph">‹</text>
+      </view>
+      <text class="nav-title">收到的评论</text>
+      <view style="width:44px;"></view>
+    </view>
+
+    <!-- 内容 -->
+    <scroll-view class="scroll" scroll-y="true">
+
+      <!-- 加载中 -->
+      <view v-if="loading" class="center-tip">
+        <text class="tip-text">加载中...</text>
+      </view>
+
+      <!-- 空状态 -->
+      <view v-else-if="list.length === 0" class="center-tip">
+        <text class="empty-emoji">💬</text>
+        <text class="tip-text">还没有人评论你的打卡，快去发布足迹吧~</text>
+      </view>
+
+      <!-- 列表 -->
+      <view v-else class="list">
+        <view
+          v-for="(item, i) in list"
+          :key="i"
+          class="item"
+          @click="goDetail(item.checkinId)">
+
+          <!-- 评论人头像 -->
+          <image
+            class="avatar"
+            :src="(item.avatar ?? '') !== '' ? item.avatar : '/static/logo.png'"
+            mode="aspectFill" />
+
+          <!-- 文字信息 -->
+          <view class="item-body">
+            <view class="item-header">
+              <text class="nickname">{{ item.nickname }}</text>
+              <text class="action-text"> 评论了你的打卡</text>
+            </view>
+            <text class="comment-content">{{ item.content }}</text>
+            <text class="checkin-title">「{{ item.checkinTitle }}」</text>
+            <text class="time-text">{{ formatTime(item.commentTime) }}</text>
+          </view>
+
+          <!-- 被评论打卡封面缩略图 -->
+          <image
+            v-if="(item.checkinCover ?? '') !== ''"
+            class="cover-thumb"
+            :src="item.checkinCover"
+            mode="aspectFill" />
+          <view v-else class="cover-thumb cover-empty">
+            <text class="cover-empty-icon">📍</text>
+          </view>
+
+          <!-- 右箭头 -->
+          <text class="arrow">›</text>
+        </view>
+      </view>
+
+      <view class="bottom-spacer"></view>
+    </scroll-view>
+
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { BASE_URL } from '@/utils/api.uts'
+
+  type CommentItem = {
+    commenterId: number, nickname: string, avatar: string,
+    content: string, checkinId: number, checkinTitle: string,
+    checkinCover: string, commentTime: string
+  }
+
+  const list    = ref<CommentItem[]>([])
+  const loading = ref(true)
+  const statusH = ref(44)
+  const navH    = ref(88)
+
+  const token      = () : string => uni.getStorageSync('token') as string
+  const authHeader = () : UTSJSONObject => ({ 'Authorization': 'Bearer ' + token() } as UTSJSONObject)
+
+  const goBack = () => { uni.navigateBack() }
+
+  const goDetail = (id : number) => {
+    uni.navigateTo({ url: '/pages/checkin-detail/checkin-detail?id=' + id })
+  }
+
+  const formatTime = (s : string) : string => {
+    if ((s ?? '') === '') return ''
+    const str = s.replace('T', ' ')
+    return str.length >= 16 ? str.substring(0, 16) : str
+  }
+
+  const loadData = () => {
+    loading.value = true
+    uni.request({
+      url: BASE_URL + '/comment/received',
+      method: 'GET',
+      header: authHeader(),
+      success(r) {
+        loading.value = false
+        const res = r.data as UTSJSONObject
+        if ((res['code'] as number) !== 200) return
+        const data = res['data'] as UTSJSONArray
+        const arr : CommentItem[] = []
+        for (let i = 0; i < data.length; i++) {
+          const d = data[i] as UTSJSONObject
+          arr.push({
+            commenterId:  (d['commenterId'] ?? 0) as number,
+            nickname:     (d['nickname'] ?? '用户') as string,
+            avatar:       (d['avatar'] ?? '') as string,
+            content:      (d['content'] ?? '') as string,
+            checkinId:    (d['checkinId'] ?? 0) as number,
+            checkinTitle: (d['checkinTitle'] ?? '') as string,
+            checkinCover: (d['checkinCover'] ?? '') as string,
+            commentTime:  (d['commentTime'] ?? '') as string
+          } as CommentItem)
+        }
+        list.value = arr
+      },
+      fail() { loading.value = false }
+    })
+  }
+
+  onLoad(() => {
+    const sys = uni.getSystemInfoSync()
+    statusH.value = sys.statusBarHeight ?? 44
+    navH.value    = statusH.value + 44
+    loadData()
+  })
+</script>
+
+<style lang="scss" scoped>
+  $primary: #4A90E2;
+  $text-title: #1A202C;
+  $text-muted: #8A9BB0;
+
+  .page {
+    flex: 1;
+    flex-direction: column;
+    background-color: #F5F7FA;
+  }
+
+  .nav-bar {
+    flex-direction: row;
+    align-items: flex-end;
+    background-color: #fff;
+    border-bottom-width: 0.5px;
+    border-bottom-color: rgba(0,0,0,0.06);
+    flex-shrink: 0;
+  }
+  .nav-back {
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .nav-back-glyph { font-size: 26px; color: #1C2A3A; font-weight: 300; }
+  .nav-title {
+    flex: 1;
+    height: 44px;
+    line-height: 44px;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 700;
+    color: $text-title;
+  }
+
+  .scroll { flex: 1; }
+
+  .center-tip {
+    padding: 80px 24px;
+    align-items: center;
+  }
+  .empty-emoji { font-size: 40px; margin-bottom: 12px; }
+  .tip-text { font-size: 14px; color: $text-muted; text-align: center; }
+
+  .list { padding: 8px 0; }
+
+  .item {
+    flex-direction: row;
+    align-items: center;
+    background-color: #fff;
+    padding: 14px 16px;
+    margin-bottom: 1px;
+    border-bottom-width: 0.5px;
+    border-bottom-color: rgba(0,0,0,0.05);
+  }
+
+  .avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 23px;
+    background-color: #eee;
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  .item-body {
+    flex: 1;
+    margin-left: 12px;
+    flex-direction: column;
+  }
+  .item-header {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .nickname { font-size: 14px; font-weight: 700; color: $text-title; }
+  .action-text { font-size: 14px; color: $text-muted; }
+  .comment-content {
+    font-size: 14px;
+    color: $text-title;
+    margin-top: 4px;
+    line-height: 20px;
+  }
+  .checkin-title {
+    font-size: 12px;
+    color: $primary;
+    margin-top: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+  }
+  .time-text { font-size: 11px; color: $text-muted; margin-top: 3px; }
+
+  .cover-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    background-color: #eee;
+    margin-left: 12px;
+    flex-shrink: 0;
+  }
+  .cover-empty {
+    background: linear-gradient(135deg, #e8f0fe, #d2e3fc);
+    align-items: center;
+    justify-content: center;
+  }
+  .cover-empty-icon { font-size: 20px; }
+
+  .arrow { font-size: 18px; color: #C7CDD8; margin-left: 6px; }
+
+  .bottom-spacer { height: 40px; }
+</style>
